@@ -93,7 +93,7 @@ export class Sound {
       else if (e.on) { this.ping(587, 0.1, 0.2); this.ping(740, 0.1, 0.3, 0.12) }
     }
   }
-  tick(last: boolean) { this.ping(last ? 1047 : 523, 0.16, last ? 0.4 : 0.14) }
+  tick(last: boolean) { if (this.ctx) this.ping(last ? 1047 : 523, 0.16, last ? 0.4 : 0.14) }
 
   private steady(type: BiquadFilterType, f: number, q: number) { const c = this.ctx!, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.master); s.start(); return g }
   private fade(loud: number, len: number, t: number) { const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(this.master); return g }

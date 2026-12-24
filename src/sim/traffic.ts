@@ -94,7 +94,9 @@ export class Traffic {
     // Whoever is in front, the player too.
     if (c.squeeze === 0) {
       for (const o of this.cars) {
-        if (o === c) continue
+        // Most cars are far away; this check comes before anything dearer.
+        const dx = o.x - c.x, dz = o.z - c.z
+        if (dx > 17 || dx < -17 || dz > 17 || dz < -17 || o === c) continue
         const gap = this.gapTo(c, f, l, o.x, o.z, o.spec.long, o.spec.wide)
         if (gap < room) { room = gap; others = true }
       }

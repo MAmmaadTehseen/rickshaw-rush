@@ -1,4 +1,4 @@
-import { type Box, type Vec, box, clamp } from './math'
+import { type Box, type Vec, box } from './math'
 import { Rng } from './rng'
 
 /**
@@ -132,13 +132,13 @@ export class City {
 
   /** The nearest street to a point, and how far along it. */
   nearest(p: Vec): { edge: Edge; s: number; off: number } {
-    let best = { edge: this.edges[0], s: 0, off: Infinity }
+    let edge = this.edges[0], s = 0, least = Infinity
     for (const e of this.edges) {
-      const a = this.nodes[e.a], along = e.axis === 'h' ? p.x - a.x : p.z - a.z, across = e.axis === 'h' ? p.z - a.z : p.x - a.x
-      const s = clamp(along, 0, e.length), off = Math.hypot(across, along - s)
-      if (off < best.off) best = { edge: e, s, off }
+      const a = this.nodes[e.a], h = e.axis === 'h', along = h ? p.x - a.x : p.z - a.z, across = h ? p.z - a.z : p.x - a.x
+      const at = along < 0 ? 0 : along > e.length ? e.length : along, off = across * across + (along - at) * (along - at)
+      if (off < least) { least = off; edge = e; s = at }
     }
-    return best
+    return { edge, s, off: Math.sqrt(least) }
   }
 
   private node(x: number, z: number) {

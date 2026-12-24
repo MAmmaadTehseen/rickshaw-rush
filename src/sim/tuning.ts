@@ -4,14 +4,17 @@ export const TUNING = {
   runLength: 180,
   /** Seconds to bring home what is still on board when the time is up. */
   overtime: 12,
-  cars: 36,
+  cars: 64,
+  /** Ordinary offers open about the city at any time, and how far they go in a straight line, in metres. */
+  offers: 9,
+  trip: { from: 50, to: 145 },
   /** How many parcels fit on the rickshaw. */
   room: 3,
   /** Metres from a shop at which things change hands. */
   ring: 5.2,
   wetGrip: 0.6,
-  chain: { most: 8, /** Seconds a chain of 2 holds. */ seconds: 27, /** Seconds less for each step above. */ quicker: 1.5, pickup: 0.2 },
-  pay: { dark: 2, rain: 1.5, /** For each further parcel on board. */ stack: 0.25, slide: 30 },
+  chain: { most: 8, /** Seconds a chain of 2 holds. */ seconds: 26, /** Seconds less for each step above. */ quicker: 1.5, pickup: 0.2 },
+  pay: { dark: 2, rain: 1.5, /** For each further parcel on board. */ stack: 0.5, slide: 30 },
   nearMiss: { gap: 0.9, speed: 9, pay: 10, boost: 0.09, meter: 0.04 },
   catch: { pay: 100, meter: 0.4 },
   dance: { seconds: 1.4, pay: 150 },

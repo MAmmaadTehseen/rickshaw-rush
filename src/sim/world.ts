@@ -54,7 +54,7 @@ export class World {
   readonly stumpsDown = new Set<Trouble>()
   /** 0 to 1: how far the player has joined a dance. */
   dancing = 0
-  private readonly danced = new Set<Trouble>()
+  readonly danced = new Set<Trouble>()
   private readonly rng: Rng
   private readonly rules: Rules
   private readonly on = new Set<Trouble>()

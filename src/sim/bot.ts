@@ -4,7 +4,7 @@ import { type Vec, approach, clamp, dist, forwardOf, leftOf, lerp, wrap } from '
 import { findRoute } from './nav'
 import { type Controls, STEP, idle, steerTowards } from './rickshaw'
 import { Rng } from './rng'
-import { BARAAT, baraatAt } from './troubles'
+import { BARAAT, baraatAt, inBaraat } from './troubles'
 import { TUNING as T } from './tuning'
 import type { World } from './world'
 
@@ -25,8 +25,8 @@ export interface Skill {
 }
 export const SKILLS = {
   learner: { name: 'Nayi Learner', pace: 10.5, bend: 4.6, think: 1.6, wobble: 0.5, boosts: false, streetwise: false, room: 1 },
-  regular: { name: 'Pakka Regular', pace: 14, bend: 6.2, think: 0.9, wobble: 0.22, boosts: true, streetwise: false, room: 2 },
-  ustad: { name: 'Bulbul Ustad', pace: 17, bend: 7.6, think: 0.45, wobble: 0.08, boosts: true, streetwise: true, room: 3 },
+  regular: { name: 'Pakka Regular', pace: 14, bend: 7, think: 0.9, wobble: 0.22, boosts: true, streetwise: false, room: 2 },
+  ustad: { name: 'Bulbul Ustad', pace: 17, bend: 9.5, think: 0.45, wobble: 0.08, boosts: true, streetwise: true, room: 3 },
 } satisfies Record<string, Skill>
 
 type Task = { kind: 'pick'; offer: Offer } | { kind: 'drop'; parcel: Parcel }
@@ -61,16 +61,32 @@ export class Bot {
     const reach = 4.5 + Math.abs(p.speed) * 0.45, near = this.aim(w, reach), far = this.aim(w, 7 + p.speed * p.speed * 0.045)
     this.sway = approach(this.sway, this.rng.range(-1, 1) * s.wobble, STEP * 2)
     const block = this.avoid(w)
-    c.steer = clamp(steerTowards(near.turn + block.turn, reach, p.speed) + this.sway, -1, 1)
+    const ball = s.streetwise ? this.ball(w) : null
+    c.steer = clamp(steerTowards((ball ?? near.turn) + block.turn, reach, p.speed) + this.sway, -1, 1)
     const sharp = clamp(Math.max(Math.abs(near.turn), Math.abs(far.turn)) / 0.9, 0, 1)
     let want = lerp(s.pace, s.bend, sharp)
     if (Math.abs(near.turn) > 1.3) want = 4
     want = Math.min(want, block.speed)
+    if (s.streetwise && this.dance(w)) want = 3
     c.gas = p.speed < want ? 1 : 0
     c.brake = p.speed > want + 1.5 ? 1 : 0
     c.boost = s.boosts && sharp < 0.12 && p.boost > 0.3 && block.speed > 20 && far.left > 25
     c.horn = block.speed < 12
     return c
+  }
+
+  /** A ball in the air that comes down close to the way ahead: how far to turn for it. */
+  private ball(w: World): number | null {
+    const b = w.ball, p = w.player
+    if (!b || b.done || w.time < b.at || w.time > b.lands + 1.2) return null
+    const to = w.time < b.lands ? { x: b.x1, z: b.z1 } : w.ballAt(b), turn = wrap(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw)
+    return dist(to, p) < 32 && Math.abs(turn) < 0.5 ? turn : null
+  }
+
+  /** Is it worth stopping at the wedding for a moment? Only with a chain that the dance would save. */
+  private dance(w: World) {
+    const t = w.active.find((o) => o.kind === 'baraat')
+    return !!t && w.chain > 2 && !w.danced.has(t) && t.until - w.time > 3 && inBaraat(t, w.time, w.player, 3)
   }
 
   /** Picks what to do next: the most money for the time it takes. */
@@ -88,10 +104,13 @@ export class Bot {
       const from = w.city.places[offer.from], to = w.goal(offer.to)
       const trip = (Math.abs(from.x - to.x) + Math.abs(from.z - to.z)) / speed
       consider({ kind: 'pick', offer }, from, (sec) => {
-        if (sec + trip > w.left + T.overtime * 0.6 || w.time + sec > offer.until) return 0
+        // Too late for this one: at least be on the way to it, in case something closer turns up.
+        if (sec + trip > w.left + T.overtime * 0.6 || w.time + sec > offer.until) return 0.01 / (sec + 1)
         // Going out of the way while something is on board puts the chain at risk.
         const risk = w.load.length && sec > hold * 0.5 ? 0.4 : 1
-        return ((s.streetwise ? w.payFor(offer, w.load.length + 1).pay : offer.fare) * risk) / (sec + trip * (w.load.length ? 0.6 : 1) + 2)
+        // One more on board also makes everything else on board worth more.
+        const more = s.streetwise ? w.load.reduce((sum, p) => sum + p.fare, 0) * T.pay.stack : 0
+        return (((s.streetwise ? w.payFor(offer, w.load.length + 1).pay : offer.fare) + more) * risk) / (sec + trip * (w.load.length ? 0.6 : 1) + 2)
       })
     }
     this.task = task; this.path = path; this.leg = 1

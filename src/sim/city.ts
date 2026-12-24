@@ -230,6 +230,11 @@ export class City {
     const { xs, zs, canal, rail } = this.plan, b = this.bounds
     for (const h of this.buildings) this.solids.push(h.box)
     for (const s of this.stands) this.solids.push(s.box)
+    // The ledge between a house and the canal is just wide enough to get wedged in.
+    for (const { box: h } of this.buildings) {
+      if (Math.abs(h.z1 - canal.z0 + 2) < 0.1) this.solids.push(box(h.x0, h.z1, h.x1, canal.z0))
+      if (Math.abs(h.z0 - canal.z1 - 2) < 0.1) this.solids.push(box(h.x0, canal.z1, h.x1, h.z0))
+    }
     let x = b.x0
     for (const { x: at, half } of this.bridges) { this.solids.push(box(x, canal.z0, at - half, canal.z1)); x = at + half }
     this.solids.push(box(x, canal.z0, b.x1, canal.z1))

@@ -173,6 +173,8 @@ export class Game {
     const drops = all.filter((g) => g.key.startsWith('drop')), list = this.chosen ? all.filter((g) => g.key === this.chosen) : drops.length ? drops : all
     let best: typeof this.route = { key: '', goal: null, points: [], colour: OFFER }, least = Infinity
     for (const g of list) { const r = w.routeTo(g.goal), l = r.length * (g.key === this.route.key ? 0.8 : 1); if (l < least) { least = l; best = { ...g, points: r.points } } }
+    // The arrows end at the kerb and not inside the shop.
+    if (best.points.length > 1 && best.goal !== 'wedding') { const [a, b] = best.points.slice(-2); best.points[best.points.length - 1] = { x: a.x + (b.x - a.x) * 0.45, z: a.z + (b.z - a.z) * 0.45 } }
     this.route = best
   }
 

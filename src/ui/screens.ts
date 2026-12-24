@@ -35,7 +35,7 @@ export class Screens {
   title(w: World, label: string, challenge: Challenge | null) {
     const best = this.store.now.cities[w.seed]?.score
     this.show('title', el('div', { class: 'panel intro' }, board(),
-      el('p', { class: 'lead' }, 'Three minutes. Three seats on the roof rack. One small city that will not sit still.'),
+      el('p', { class: 'lead' }, 'Three minutes on the meter, room for three parcels on the roof, and a city that will not sit still.'),
       challenge?.beat ? el('p', { class: 'dare' }, 'Somebody dares you: beat ', el('b', {}, money(challenge.beat)), ' in this very city.') : null as never,
       el('button', { class: 'go', 'data-first': '', onclick: this.on.play }, 'Start the meter'),
       el('div', { class: 'row' }, el('button', { onclick: this.on.fresh }, 'Another city'), challenge || label !== 'Today’s city' ? el('button', { onclick: this.on.today }, 'Today’s city') : el('span')),

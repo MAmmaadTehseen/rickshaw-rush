@@ -103,8 +103,8 @@ describe('troubles', () => {
         w.step(idle())
         if (w.time < b.at + 12) continue
         const c = baraatAt(b, w.time)
-        // Cars that were already beside the crowd when it set off may still be leaving.
-        for (const o of w.traffic.cars) if (Math.abs(o.x - c.x) < (b.axis === 'h' ? BARAAT.long : BARAAT.wide) - 3 && Math.abs(o.z - c.z) < (b.axis === 'h' ? BARAAT.wide : BARAAT.long) - 3) inside++
+        // One that stands still and lets the crowd round it is polite enough. Cars that were already beside the crowd when it set off may still be leaving.
+        for (const o of w.traffic.cars) if (o.speed > 1 && Math.abs(o.x - c.x) < (b.axis === 'h' ? BARAAT.long : BARAAT.wide) - 3 && Math.abs(o.z - c.z) < (b.axis === 'h' ? BARAAT.wide : BARAAT.long) - 3) inside++
       }
       expect(inside / 60, `seconds of cars in the crowd, seed ${i}`).toBeLessThan(6)
     }

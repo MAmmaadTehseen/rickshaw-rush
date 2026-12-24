@@ -190,7 +190,7 @@ export class Game {
     const w = this.world, out: Mark[] = []
     for (const p of w.load) { const pay = w.payFor(p); out.push({ key: `drop${p.id}${Math.round(pay.pay)}`, at: w.goal(p.to), colour: DROP[this.slot(p.id)], line: `Rs ${money(pay.pay)}`, small: p.to === 'wedding' ? 'the wedding' : this.city.places[p.to].name, drop: true, strong: this.route.key === `drop${p.id}` }) }
     if (w.load.length < TUNING.room) for (const o of w.jobs.offers) {
-      const colour = o.kind === 'plain' ? OFFER : o.kind === 'wedding' ? '#ff9ac0' : o.kind === 'express' ? '#ff8a5c' : '#b9a8ff'
+      const colour = o.kind === 'plain' ? OFFER : o.kind === 'wedding' ? '#ff9ac0' : o.kind === 'express' ? '#ff8a5c' : o.kind === 'drinks' ? '#d8ff3a' : '#b9a8ff'
       out.push({ key: `offer${o.id}`, at: this.city.places[o.from], colour, line: `Rs ${money(o.fare)}`, small: o.kind === 'plain' ? o.good : o.kind === 'express' ? 'express parcel' : o.good, drop: false, strong: this.route.key === `offer${o.id}` })
     }
     return out

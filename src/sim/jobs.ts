@@ -6,11 +6,11 @@ import { TUNING as T } from './tuning'
 
 /** Where something goes: a place in the city, or the wedding procession wherever it is. */
 export type Goal = number | 'wedding'
-export type OfferKind = 'plain' | 'express' | 'candles' | 'wedding'
+export type OfferKind = 'plain' | 'express' | 'candles' | 'wedding' | 'drinks'
 export interface Offer { id: number; kind: OfferKind; from: number; to: Goal; good: string; fare: number; /** Colour, 0 to 1. */ tone: number; /** Withdrawn at this time. */ until: number }
 export interface Parcel extends Offer { /** 1 as new; knocks take it down. */ care: number }
 
-const PAY: Record<OfferKind, number> = { plain: 1, express: 2, candles: 1, wedding: 2.5 }
+const PAY: Record<OfferKind, number> = { plain: 1, express: 2, candles: 1, wedding: 2.5, drinks: 1.5 }
 
 /** Keeps the city supplied with things to carry. */
 export class Jobs {
@@ -37,10 +37,10 @@ export class Jobs {
     if (free.length) this.add('plain', this.rng.pick(free).id, (d) => d > T.trip.from && d < Math.min(T.trip.to, near))
   }
 
-  add(kind: OfferKind, from: number, far: (d: number) => boolean, options: { sector?: number; good?: string; until?: number } = {}) {
+  add(kind: OfferKind, from: number, far: (d: number) => boolean, options: { to?: number; sector?: number; good?: string; until?: number } = {}) {
     const a = this.place(from), inReach = this.city.places.filter((p) => p.id !== from && p.edge !== a.edge && (options.sector === undefined || p.sector === options.sector))
     const fits = inReach.filter((p) => far(dist(p, a)))
-    const to = kind === 'wedding' ? 'wedding' : this.rng.pick(fits.length ? fits : inReach).id
+    const to = kind === 'wedding' ? 'wedding' : options.to ?? this.rng.pick(fits.length ? fits : inReach).id
     const length = to === 'wedding' ? 170 : findRoute(this.city, a, this.place(to)).length
     const fare = Math.round(((50 + length * 0.7) * PAY[kind]) / 5) * 5
     const offer: Offer = { id: this.nextId++, kind, from, to, fare, good: options.good ?? this.rng.pick(a.goods), tone: this.rng.next(), until: options.until ?? Infinity }

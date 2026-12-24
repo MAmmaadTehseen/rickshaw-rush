@@ -19,5 +19,5 @@ export const TUNING = {
   /** Seconds in the air, how close is close enough, and catches until the street game is over. */
   catch: { pay: 150, field: 30, meter: 0.5, flight: 2.4, reach: 2.4, wickets: 3 },
   dance: { seconds: 1.4, pay: 150 },
-  crash: { /** m/s, straight into something and by one's own doing */ from: 8, care: 0.035, meter: 0.07, /** Seconds in which more knocks belong to the same accident. */ rest: 2 },
+  crash: { /** m/s, straight into something and by one's own doing */ from: 8, care: 0.035, meter: 0.07, /** Seconds in which more knocks belong to the same accident. */ rest: 2, /** Seconds after a hand-over in which knocks are forgiven: the eyes are on the new goal. */ grace: 0.8 },
 }

@@ -13,6 +13,7 @@ const LESSONS: Lesson[] = [
   { id: 'slide', when: (w) => w.stats.deliveries > 1 && w.player.speed > 9, done: (w) => w.player.slideTime > 0.5, say: { keys: 'Hold [Space] in a bend to slide. Sliding fills the boost', pad: 'Hold [RB] in a bend to slide. Sliding fills the boost', touch: 'Hold Slide in a bend. Sliding fills the boost' } },
   { id: 'boost', when: (w) => w.stats.deliveries > 1 && w.player.boost > 0.5, done: (w) => w.player.boosting, say: { keys: '[Shift] to boost', pad: '[LB] to boost', touch: 'Tap and hold Boost' } },
   { id: 'switch', when: (w) => w.load.length > 1, done: () => false, say: { keys: '[Q] changes which goal the arrows lead to', pad: '[Y] changes which goal the arrows lead to', touch: 'A full rack pays more for every drop' } },
+  { id: 'cricket', when: (w) => !!w.ball && !w.ball.done && w.time < w.ball.lands, done: (w) => w.stats.catches > 0, say: all('Be in the yellow ring when the ball comes down') },
   { id: 'horn', when: (w) => w.stats.deliveries > 2, done: () => false, say: { keys: '[E] blows the horn: cars ahead keep to the side', pad: 'Press the left stick to blow the horn: cars ahead keep to the side', touch: 'The horn makes cars ahead keep to the side' } },
 ]
 

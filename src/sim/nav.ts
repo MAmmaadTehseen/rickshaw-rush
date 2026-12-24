@@ -5,7 +5,7 @@ import { type Vec, dist, forwardOf } from './math'
 export type Toll = (e: Edge) => number
 export interface Route { points: Vec[]; length: number; /** Length with the tolls and the turning round. */ cost: number }
 /** Metres that turning round in the street is worth. */
-const ABOUT = 16
+const ABOUT = 30
 
 /** Shortest way over the streets from any point to any point. With a heading, it prefers not to start by turning round. */
 export function findRoute(city: City, from: Vec, to: Vec, toll: Toll = () => 1, yaw?: number): Route {

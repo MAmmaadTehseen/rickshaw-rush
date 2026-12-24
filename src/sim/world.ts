@@ -173,6 +173,10 @@ export class World {
       const near = free.filter((q) => q.sector !== t.sector).sort((a, b) => dist(a, p) - dist(b, p))
       for (const q of near.slice(1, 3)) this.jobs.add('candles', q.id, (d) => d > 60, { sector: t.sector, good: 'candles and batteries', until: t.until - 6 })
     }
+    if (t.kind === 'cricket') {
+      const to = places.find((q) => q.edge === t.edge)
+      if (to) for (const q of free.filter((q) => q.edge !== t.edge && dist(q, to) > 50).sort((a, b) => dist(a, p) + dist(a, to) - dist(b, p) - dist(b, to)).slice(0, 2)) this.jobs.add('drinks', q.id, () => true, { to: to.id, good: 'cold drinks for the players', until: t.until - 10 })
+    }
     if (t.kind === 'baraat') {
       const w = baraatAt(t, t.at), near = free.filter((q) => dist(q, w) > 55).sort((a, b) => dist(a, p) + dist(a, w) - dist(b, p) - dist(b, w))
       if (near.length) this.jobs.add('wedding', near[0].id, () => true, { good: 'garlands for the groom', until: t.until - 8 })
@@ -280,6 +284,7 @@ export class World {
       if (q.kind !== 'plain' || bonuses.includes('dark') || bonuses.includes('rain')) this.stats.troublePay += paid
       this.chain = Math.min(T.chain.most, chain + 1); this.meter = 1; this.stats.bestChain = Math.max(this.stats.bestChain, this.chain)
       p.boost = Math.min(1, p.boost + 0.12)
+      this.crashed = Math.max(this.crashed, T.crash.grace)
       this.emit({ type: 'deliver', parcel: q, pay: paid, chain, bonuses, x: p.x, z: p.z })
     }
     if (this.phase !== 'run') return
@@ -287,7 +292,7 @@ export class World {
       if (dist(p, this.city.places[o.from]) > T.ring) continue
       if (this.load.length >= T.room) { if (this.fullSaid === 0) this.emit({ type: 'full' }); this.fullSaid = 3; continue }
       const parcel = this.jobs.take(o)
-      this.load.push(parcel); this.hold(T.chain.pickup); this.emit({ type: 'pickup', parcel })
+      this.load.push(parcel); this.hold(T.chain.pickup); this.crashed = Math.max(this.crashed, T.crash.grace); this.emit({ type: 'pickup', parcel })
     }
   }
 
@@ -337,7 +342,7 @@ export class World {
     const half = this.city.edges[t.edge].length / 2, here = Math.abs(across) < 9 && Math.abs(a) < half + 12 && (Math.abs(a) < half - 8 || a * pace < 0)
     this.wait = Math.max(0, this.wait - STEP)
     if (this.wait > 0 || t.until - this.time < T.catch.flight + 1 || !here) return
-    const far = clamp(a + (Math.abs(pace) < 6 ? 6 * Math.sign(pace || -a || 1) : pace) * T.catch.flight, -half + 4, half - 4), aside = this.rng.range(3, 4.6) * (this.rng.chance(0.5) ? 1 : -1)
+    const far = clamp(a + (Math.abs(pace) < 6 ? 6 * Math.sign(pace || -a || 1) : pace) * T.catch.flight, -half + 9, half - 9), aside = this.rng.range(3, 4.6) * (this.rng.chance(0.5) ? 1 : -1)
     const to = along(far, Math.abs(across + aside) < 6 ? across + aside : clamp(across - aside, -6, 6)), from = along(-PITCH + 1, 0)
     this.ball = { at: this.time, lands: this.time + T.catch.flight, x0: from.x, z0: from.z, x1: to.x, z1: to.z, done: false }; this.wait = 0.9
     this.emit({ type: 'hit', ball: this.ball })

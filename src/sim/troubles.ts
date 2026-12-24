@@ -37,7 +37,9 @@ export function planTroubles(city: City, rng: Rng, length: number): Trouble[] {
     else {
       const taken = new Set(plan.flatMap((t) => (t.kind === 'baraat' ? t.edges : t.kind === 'cricket' ? [t.edge] : [])))
       const fits = city.edges.filter((e) => e.kind === 'road' && e.length > 48 && !e.crossing && !e.bridge && !taken.has(e.id) && inner(city, e))
-      plan.push({ kind, at, until, edge: rng.pick(fits).id })
+      // Rather where there is a shop: somebody there orders drinks for the players.
+      const shops = fits.filter((e) => city.places.some((p) => p.edge === e.id))
+      plan.push({ kind, at, until, edge: rng.pick(shops.length ? shops : fits).id })
     }
   })
   return plan

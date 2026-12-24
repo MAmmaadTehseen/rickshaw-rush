@@ -45,7 +45,11 @@ export class View {
   private skidAt = 0
   /** Frame times, for the quality to follow. */
   private slow = 0
-  private ratio = Math.min(devicePixelRatio || 1, 1.5)
+  /** Seconds of frames in time. */
+  private good = 0
+  private raises = 0
+  private readonly best = Math.min(devicePixelRatio || 1, 1.5)
+  private ratio = this.best
   /** The quality may be held, for measuring. */
   adapt = true
 
@@ -165,14 +169,21 @@ export class View {
     if (b?.kind === 'baraat' && Math.random() < 0.6) { const c = w.goal('wedding'); if (Math.hypot(c.x - x, c.z - z) < 60) this.bits.throw(c.x + (Math.random() - 0.5) * 16, 3.6, c.z + (Math.random() - 0.5) * 16, { count: 1, colours: ['#e23a5f', '#f6a21b', '#ff8fb0'], speed: 1, rise: 1.5, size: 0.2, life: 2, fall: 1.6 }) }
   }
 
-  /** Gives up sharpness before it gives up smoothness. */
+  /** Gives up sharpness, and then shadows, before it gives up smoothness. Takes them back when there is time to spare again, but not for ever: that would flicker. */
   private keepUp(dt: number) {
     if (dt > 0.2) return
-    this.slow = clamp(this.slow + (dt > 0.0205 ? 1 : -0.35), 0, 90)
-    if (this.slow < 90) return
-    this.slow = 0
-    if (this.ratio > 0.75) { this.ratio = Math.max(0.7, this.ratio - 0.2); this.resize() } else if (this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; for (const m of [paint, paintMany, paintTinted]) m.needsUpdate = true }
+    const late = dt > 0.0205
+    this.slow = clamp(this.slow + (late ? 1 : -0.35), 0, 90); this.good = late ? Math.max(0, this.good - 0.5) : this.good + dt
+    if (this.slow >= 90) {
+      this.slow = this.good = 0
+      if (this.ratio > 0.75) this.sharpness(Math.max(0.7, this.ratio - 0.2)); else if (this.renderer.shadowMap.enabled) this.shadows(false)
+    } else if (this.good > 10 && this.raises < 6 && (this.ratio < this.best || !this.renderer.shadowMap.enabled)) {
+      this.good = 0; this.raises++
+      if (!this.renderer.shadowMap.enabled) this.shadows(true); else this.sharpness(Math.min(this.best, this.ratio + 0.2))
+    }
   }
+  private sharpness(ratio: number) { this.ratio = ratio; this.resize() }
+  private shadows(on: boolean) { this.renderer.shadowMap.enabled = on; for (const m of [paint, paintMany, paintTinted]) m.needsUpdate = true }
 
   /** Where a point of the city is on the screen, in pixels. */
   project(x: number, y: number, z: number) { at.set(x, y, z).project(this.camera); return { x: (at.x * 0.5 + 0.5) * innerWidth, y: (-at.y * 0.5 + 0.5) * innerHeight, seen: at.z < 1 } }

@@ -8,6 +8,7 @@ const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 /**
  * A high chase camera: far enough up to read the street two corners ahead, close enough to feel the speed.
  * It looks where the rickshaw is going rather than where it points, so a slide can be seen.
+ * That look into the slide, the shake and the smoothing are adapted from the author's own earlier project.
  */
 export class Chase {
   private yaw = 0

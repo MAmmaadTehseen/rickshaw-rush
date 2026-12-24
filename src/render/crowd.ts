@@ -56,7 +56,7 @@ export class Crowd {
 
   constructor(private readonly scene: THREE.Object3D, private readonly city: City) {
     this.calm = new Figures(scene, false, 170); this.merry = new Figures(scene, true, 60)
-    const rng = new Rng('crowd'), roads = city.edges.filter((e) => e.kind === 'road' && !e.bridge && !e.crossing)
+    const rng = new Rng(`${city.seed} crowd`), roads = city.edges.filter((e) => e.kind === 'road' && !e.bridge && !e.crossing)
     for (let i = 0; i < 130; i++) { const edge = rng.pick(roads); this.walkers.push({ edge, side: rng.chance(0.5) ? 1 : -1, s: rng.range(8, edge.length - 8), dir: rng.chance(0.5) ? 1 : -1, pace: rng.range(0.8, 1.6), cloth: rng.pick(CLOTHES), tall: rng.range(0.9, 1.1), away: 0, phase: rng.range(0, 6) }) }
     for (let i = 0; i < 52; i++) {
       const band = i < 10, along = band ? BARAAT.long - 1 - Math.floor(i / 5) * 1.8 : rng.range(-BARAAT.long + 0.5, BARAAT.long - 5), across = band ? ((i % 5) - 2) * 1.9 : rng.range(-5.4, 5.4)

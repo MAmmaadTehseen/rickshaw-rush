@@ -31,11 +31,11 @@ type Phase = 'title' | 'ready' | 'run' | 'paused' | 'done'
 
 /** Holds the pieces together: runs the clock, feeds the controls to the simulation and what it did to picture, sound and page. */
 export class Game {
-  private readonly city = new City()
+  private city: City
   private readonly store = new Store()
   private readonly sound = new Sound()
   private readonly rivals = new Rivals()
-  private readonly map = new CityMap(this.city)
+  private readonly map: CityMap
   private readonly view: View
   private readonly hud: Hud
   private readonly screens: Screens
@@ -58,6 +58,9 @@ export class Game {
   private muted = false
 
   constructor() {
+    this.challenge = readChallenge()
+    const seed = this.challenge?.seed ?? today()
+    this.city = new City(seed); this.map = new CityMap(this.city)
     this.view = new View(byId('city') as HTMLCanvasElement, this.city)
     this.hud = new Hud(byId('hud'), byId('pops'), this.city, () => this.act('pause'))
     this.input = new Input((a) => this.act(a))
@@ -68,8 +71,7 @@ export class Game {
       restart: () => this.start(this.world.seed), resume: () => this.resume(), title: () => this.title(this.world.seed), changed: () => this.settings(),
     })
     this.settings()
-    this.challenge = readChallenge()
-    this.world = new World(this.city, this.challenge?.seed ?? today()); this.title(this.world.seed)
+    this.world = new World(this.city, seed); this.title(seed)
     addEventListener('resize', () => this.view.resize())
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'run') this.act('pause') })
     // The first touch or key lets the sound in.
@@ -81,16 +83,22 @@ export class Game {
 
   private settings() { const n = this.store.now; this.view.chase.calm = n.calm; document.documentElement.classList.toggle('calm', n.calm); this.sound.level(this.muted ? 0 : n.volume, n.music); this.store.save() }
 
+  /** Every seed has a city of its own. */
+  private enter(seed: string) {
+    if (this.city.seed !== seed) { this.city = this.hud.city = this.screens.city = new City(seed); this.map.draw(this.city) }
+    this.world = new World(this.city, seed); this.view.reset(this.world); this.slots.clear()
+  }
+
   private title(seed: string) {
     this.phase = 'title'; this.input.driving = false; this.hud.visible = false
-    this.world = new World(this.city, seed); this.demo = new Bot(SKILLS.regular, 'demo'); this.view.reset(this.world); this.slots.clear()
-    this.screens.title(this.world, this.challenge?.seed === seed ? 'A friend’s city' : seed === today() ? 'Today’s city' : `City ${seed}`, this.challenge?.seed === seed ? this.challenge : null)
+    this.enter(seed); this.demo = new Bot(SKILLS.regular, 'demo')
+    this.screens.title(this.world, this.challenge?.seed === seed ? 'A friend’s city' : seed === today() ? 'Today’s city' : `City “${seed}”`, this.challenge?.seed === seed ? this.challenge : null)
     this.rivals.start(seed)
   }
 
   private start(seed: string) {
-    this.phase = 'ready'; this.count = 1.5; this.spare = 0; this.demo = null; this.chosen = null; this.routeAge = 9; this.slots.clear(); this.input.driving = true
-    this.world = new World(this.city, seed); this.track = new Recorder(); this.view.reset(this.world); this.rivals.start(seed)
+    this.phase = 'ready'; this.count = 1.5; this.spare = 0; this.demo = null; this.chosen = null; this.routeAge = 9; this.input.driving = true
+    this.enter(seed); this.track = new Recorder(); this.rivals.start(seed)
     this.screens.hide(); this.coach.begin(); this.hud.reset(); this.hud.visible = true
     ;(document.activeElement as HTMLElement | null)?.blur(); this.sound.begin(seed)
   }
@@ -174,7 +182,7 @@ export class Game {
     const drops = all.filter((g) => g.key.startsWith('drop')), list = this.chosen ? all.filter((g) => g.key === this.chosen) : drops.length ? drops : all
     let best: typeof this.route = { key: '', goal: null, points: [], colour: OFFER }, least = Infinity
     for (const g of list) { const r = w.routeTo(g.goal), l = r.cost * (g.key === this.route.key ? 0.8 : 1); if (l < least) { least = l; best = { ...g, points: r.points } } }
-    if (best.points.length > 1) best.points = asDriven(best.points, best.goal === 'wedding' ? 1 : undefined)
+    if (best.points.length > 1) best.points = asDriven(this.city, best.points, best.goal === 'wedding' ? 1 : undefined)
     this.route = best
   }
 
@@ -203,7 +211,9 @@ export class Game {
     if (e.type === 'chainLost') hud.pop(here(), e.chain > 1 ? `Chain down to ×${e.chain}` : 'Chain lost', 'bad')
     if (e.type === 'nearMiss') hud.pop(here(2), `Close! +${e.pay}`, 'small')
     if (e.type === 'green' && e.streak > 1) hud.pop(here(2), `${e.streak} greens`, 'green')
-    if (e.type === 'catch') hud.pop(here(4), `Caught! +${money(e.pay)}`, 'pay', 'what a fielder')
+    if (e.type === 'hit') hud.pop(this.view.project(e.ball.x0, 6, e.ball.z0), 'Catch it!', 'green', 'be in the ring when it lands')
+    if (e.type === 'catch') hud.pop(here(4), `Caught! +${money(e.pay)}`, 'pay', e.left ? 'what a fielder' : 'all out! the street is open')
+    if (e.type === 'field') hud.pop(here(2), `Fielded +${money(e.pay)}`, 'small')
     if (e.type === 'stumps') hud.pop(here(), 'Mind the stumps!', 'bad')
     if (e.type === 'dance') hud.pop(here(4), `Sweets for the driver! +${money(e.pay)}`, 'pay', 'boost full · chain full')
     if (e.type === 'overtime') hud.announce('Time!', 'Drop what is on the rack before the meter shuts.', '#ff5d8f', 5)

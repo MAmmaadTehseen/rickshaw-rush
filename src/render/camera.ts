@@ -21,7 +21,7 @@ export class Chase {
   /** Reduced motion: no shake and no change of view with speed. */
   calm = false
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly city: City) {}
+  constructor(private readonly camera: THREE.PerspectiveCamera, public city: City) {}
 
   cut() { this.first = true }
   bump(n: number) { if (!this.calm) this.shake = Math.min(1, this.shake + n) }

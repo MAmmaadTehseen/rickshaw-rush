@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type City, RAIL, ROAD_HALF, ZS } from '../sim/city'
+import { type City, ROAD_HALF } from '../sim/city'
 import type { Vec } from '../sim/math'
 import type { World } from '../sim/world'
 import { paint, paintMany } from './look'
@@ -173,7 +173,7 @@ export class Signals {
       this.heads.setMatrixAt(i, m4.compose(at.set(p.head.x, 3.7, p.head.z), q.identity(), size.setScalar(1))); this.heads.setColorAt(i, tint.set(RED))
     })
     const arm = new Mesher(); for (let i = 0; i < 7; i++) arm.block(0, 0, 0.5 + i, 0.16, 0.2, 1, i % 2 ? '#fff0cf' : '#d8433f', i % 2 ? 0 : 2)
-    this.arms = new THREE.InstancedMesh(arm.build(), paintMany, RAIL.rows.length * 4); this.bells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial(), RAIL.rows.length * 4)
+    this.arms = new THREE.InstancedMesh(arm.build(), paintMany, city.plan.rail.rows.length * 4); this.bells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial(), city.plan.rail.rows.length * 4)
     for (const o of [this.bars, this.heads, this.arms, this.bells]) { o.frustumCulled = false; scene.add(o) }
     for (let i = 0; i < this.bells.count; i++) this.bells.setColorAt(i, tint.set(OFF))
   }
@@ -184,11 +184,12 @@ export class Signals {
       this.bars.setColorAt(i, tint.set(colour)); this.heads.setColorAt(i, tint)
     })
     let i = 0
-    for (const r of RAIL.rows) {
-      const g = w.gate(ZS[r]), tilt = g === 'shut' ? 0 : g === 'bells' ? -0.5 : -1.35, flash = g !== 'up' && Math.sin(time * 14) > 0
-      for (const x of [RAIL.x0 - 0.4, RAIL.x1 + 0.4]) for (const s of [-1, 1]) {
-        this.arms.setMatrixAt(i, m4.compose(at.set(x, 1.05, ZS[r] + s * (ROAD_HALF + 0.2)), q.setFromEuler(e3.set(tilt, s > 0 ? Math.PI : 0, 0, 'YXZ')), size.setScalar(1)))
-        this.bells.setMatrixAt(i, m4.compose(at.set(x, 2.6, ZS[r] + s * (ROAD_HALF + 0.5)), q.identity(), size.setScalar(1))); this.bells.setColorAt(i, tint.set((s > 0) === flash && g !== 'up' ? RED : OFF)); i++
+    const { rail, zs } = this.city.plan
+    for (const r of rail.rows) {
+      const g = w.gate(zs[r]), tilt = g === 'shut' ? 0 : g === 'bells' ? -0.5 : -1.35, flash = g !== 'up' && Math.sin(time * 14) > 0
+      for (const x of [rail.x0 - 0.4, rail.x1 + 0.4]) for (const s of [-1, 1]) {
+        this.arms.setMatrixAt(i, m4.compose(at.set(x, 1.05, zs[r] + s * (ROAD_HALF + 0.2)), q.setFromEuler(e3.set(tilt, s > 0 ? Math.PI : 0, 0, 'YXZ')), size.setScalar(1)))
+        this.bells.setMatrixAt(i, m4.compose(at.set(x, 2.6, zs[r] + s * (ROAD_HALF + 0.5)), q.identity(), size.setScalar(1))); this.bells.setColorAt(i, tint.set((s > 0) === flash && g !== 'up' ? RED : OFF)); i++
       }
     }
     for (const o of [this.bars, this.heads, this.bells]) o.instanceColor!.needsUpdate = true

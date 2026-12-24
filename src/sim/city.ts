@@ -1,16 +1,6 @@
-import { type Box, type Vec, box } from './math'
+import { type Box, type Vec, box, dist, inBox } from './math'
+import { type LandmarkKind, PLACES, type Plan, type Shop, draft, has } from './plan'
 import { Rng } from './rng'
-
-/**
- * Pahiyapur ("wheel town"), an invented city. The street plan never changes, so it can be learnt;
- * what happens in it changes with every seed.
- *
- * Streets run along two sets of lines. A canal crosses the city from west to east and a railway from north to south.
- */
-export const XS = [-186, -122, -60, 0, 64, 132, 194]
-export const ZS = [-158, -102, -48, 22, 78, 136]
-export const CANAL = { z0: -20, z1: -6, row: 2 }
-export const RAIL = { x: 98, x0: 93, x1: 103, col: 4, rows: [0, 2, 3, 5] }
 
 export const ROAD_HALF = 7
 export const LANE_HALF = 3
@@ -20,13 +10,7 @@ export const FRONT = 10
 export const JUNCTION = 8.5
 /** Traffic keeps to the left. */
 export const LANE_OFFSET = 3.5
-
-export const ROW_NAMES = ['Qila Road', 'Motia Road', 'North Nehar Road', 'South Nehar Road', 'Maidan Road', 'Bhatta Road']
-export const COL_NAMES = ['Purani Road', 'Patang Street', 'Ghanta Ghar Street', 'Halwa Street', 'Station Road', 'Workshop Road', 'Sunrise Road']
-export const SECTORS = ['Purani Basti', 'Motia Bazaar', 'Station Mohalla', 'Nehar Colony', 'Maidan', 'Workshop Side']
-
-/** Each part of the city has its own electricity feeder. */
-export const sectorOf = (x: number, z: number) => (z < (CANAL.z0 + CANAL.z1) / 2 ? 0 : 3) + (x < XS[2] ? 0 : x < XS[4] ? 1 : 2)
+export const TRACK = 'the old track'
 
 export interface Node { id: number; x: number; z: number; edges: number[]; lights: boolean; /** 0 where only a narrow lane joins. */ r: number }
 export interface Edge {
@@ -40,64 +24,18 @@ export interface Edge {
   crossing: boolean
   bridge: boolean
 }
-export interface Building { box: Box; height: number; tone: number; roof: number; sector: number; landmark?: 'clock' | 'tank' | 'station' | 'cinema' }
+export interface Building { box: Box; height: number; tone: number; roof: number; sector: number; landmark?: LandmarkKind; /** The way a landmark faces. */ nx?: number; nz?: number }
 export interface Tree { x: number; z: number; size: number }
 export interface Place { id: number; name: string; x: number; z: number; /** Towards the houses. */ nx: number; nz: number; edge: number; s: number; sector: number; goods: string[]; station: boolean }
 
-type PlaceSpec = [name: string, axis: 'h' | 'v', line: number, cell: number, t: number, side: 1 | -1, goods: string[]]
-/** side: 1 towards +z or +x. */
-const PLACES: PlaceSpec[] = [
-  ['Teen Cup Chai', 'h', 3, 1, 0.6, 1, ['flask of chai', 'tray of samosas']],
-  ['Patang Corner', 'v', 1, 1, 0.3, 1, ['box of kites', 'reel of string']],
-  ['Bulbul Tailors', 'h', 1, 0, 0.3, -1, ['school uniforms', 'wedding waistcoat']],
-  ['Purani Book Stall', 'h', 0, 1, 0.5, 1, ['old novels', 'exam papers']],
-  ['Dadi Ka Achaar', 'v', 0, 1, 0.75, 1, ['jar of pickle', 'lemon chutney']],
-  ['Motia Flowers', 'h', 1, 2, 0.75, 1, ['jasmine garlands', 'rose petals']],
-  ['Halwa House', 'v', 3, 0, 0.5, -1, ['pan of halwa', 'box of sweets']],
-  ['Ghanta Ghar Clocks', 'h', 2, 2, 0.3, -1, ['mended clock', 'wall clock']],
-  ['Chaandni Cinema', 'h', 1, 3, 0.4, -1, ['film posters', 'reel of film']],
-  ['Baraf Khana', 'v', 4, 0, 0.6, -1, ['block of ice', 'kulfi']],
-  ['Pahiyapur Station', 'h', 2, 4, 0.12, -1, ['express parcel', 'railway post']],
-  ['Coolie Canteen', 'v', 5, 1, 0.4, 1, ['tiffin boxes', 'hot parathas']],
-  ['Sunrise School', 'v', 6, 0, 0.5, -1, ['chalk and slates', 'science models']],
-  ['Radio Repair', 'h', 0, 5, 0.6, 1, ['mended radio', 'box of valves']],
-  ['Canal View Flats', 'h', 3, 0, 0.35, 1, ['clean laundry', 'house keys']],
-  ['Dr Raat Rani Clinic', 'v', 1, 4, 0.5, -1, ['cough syrup', 'new spectacles']],
-  ['Nehar Nursery', 'v', 0, 4, 0.5, 1, ['mango sapling', 'pots of basil']],
-  ['Maidan Sports', 'v', 2, 4, 0.3, -1, ['cricket bats', 'tape balls']],
-  ['Gol Gappa Point', 'h', 5, 2, 0.3, -1, ['gol gappay', 'tamarind water']],
-  ['Aam Mandi', 'h', 4, 3, 0.6, 1, ['crate of mangoes', 'melons']],
-  ['Pehli Gear Workshop', 'v', 5, 4, 0.3, -1, ['gearbox', 'spare tyre']],
-  ['Bhatta Potters', 'h', 5, 4, 0.12, -1, ['clay pots', 'garden tiles']],
-  ['Steel Bartan', 'h', 4, 5, 0.25, -1, ['steel plates', 'pressure cooker']],
-  ['Dhobi Ghat', 'h', 3, 5, 0.55, -1, ['pressed shirts', 'bed sheets']],
-]
-
-/** Narrow lanes through the blocks. axis 'v' runs along z at `at`; cells are [col, row]. */
-const LANES: { axis: 'h' | 'v'; at: number; cells: [number, number][] }[] = [
-  { axis: 'v', at: -28, cells: [[2, 0]] },
-  { axis: 'v', at: 32, cells: [[3, 1]] },
-  { axis: 'h', at: -76, cells: [[0, 1], [1, 1]] },
-  { axis: 'v', at: -154, cells: [[0, 3]] },
-  { axis: 'h', at: 50, cells: [[3, 3]] },
-  { axis: 'v', at: 164, cells: [[5, 3], [5, 4]] },
-  { axis: 'h', at: -130, cells: [[5, 0]] },
-  { axis: 'h', at: 108, cells: [[1, 4]] },
-  // A dirt track over the open ground.
-  { axis: 'v', at: -22, cells: [[2, 3], [2, 4]] },
-]
-/** Street sections that are lanes instead of roads: [column, row]. The last is the wooden bridge. */
-const LANE_COLS: [number, number][] = [[1, 0], [6, 2]]
-const GONE_COLS: [number, number][] = [[0, 2], [2, 2], [4, 2]]
-/** [row, column]: the railway cuts two streets, and the open ground swallows a third. */
-const GONE_ROWS: [number, number][] = [[1, 4], [4, 4], [4, 2]]
-const has = (list: [number, number][], a: number, b: number) => list.some(([x, y]) => x === a && y === b)
-const isGround = (c: number, r: number) => c === 2 && (r === 3 || r === 4)
-
 type EdgeKind = 'road' | 'lane' | null
-export const colKind = (c: number, r: number): EdgeKind => (has(GONE_COLS, c, r) ? null : has(LANE_COLS, c, r) ? 'lane' : 'road')
-export const rowKind = (r: number, c: number): EdgeKind => (has(GONE_ROWS, r, c) ? null : 'road')
+/** The parts of the city with an electricity feeder of their own: three north of the canal and three south of it. */
+const MIDDLE = 2, EAST = 4
 
+/**
+ * One quarter of Pahiyapur ("wheel town"), an invented city. The seed decides which quarter it is: its streets, bridges,
+ * level crossings, open ground, shops, landmarks, colours and time of day. The same seed always gives the same quarter.
+ */
 export class City {
   readonly nodes: Node[] = []
   readonly edges: Edge[] = []
@@ -106,20 +44,40 @@ export class City {
   readonly places: Place[] = []
   /** Everything a rickshaw cannot drive through. */
   readonly solids: Box[] = []
-  readonly bounds: Box = box(XS[0] - FRONT - 18, ZS[0] - FRONT - 18, XS[6] + FRONT + 18, ZS[5] + FRONT + 18)
+  /** Things on the open ground that can be driven into: the foot of the big wheel, tents, the pond. */
+  readonly stands: { box: Box; kind: 'wheel' | 'tent' | 'pond' }[] = []
+  readonly plan: Plan
+  readonly bounds: Box
   private readonly byKey = new Map<string, number>()
   private readonly grid = new Map<number, Box[]>()
   private readonly treeGrid = new Map<number, Tree[]>()
 
-  constructor() {
-    this.layStreets()
-    this.build(new Rng('pahiyapur'))
-    this.plant(new Rng('pahiyapur trees'))
-    this.fence()
-    this.open()
-    for (const s of this.solids) this.eachCell(s, (k) => { (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(s) })
-    for (const t of this.trees) this.eachCell(box(t.x - 1, t.z - 1, t.x + 1, t.z + 1), (k) => { (this.treeGrid.get(k) ?? this.treeGrid.set(k, []).get(k)!).push(t) })
+  constructor(readonly seed = 'pahiyapur') {
+    for (let n = 0; ; n++) {
+      const rng = new Rng(`${seed} quarter ${n}`)
+      this.plan = draft(rng); this.clear()
+      const { xs, zs } = this.plan
+      this.bounds = box(xs[0] - FRONT - 18, zs[0] - FRONT - 18, xs[6] + FRONT + 18, zs[5] + FRONT + 18)
+      this.layStreets()
+      if (!this.drivable()) continue
+      this.build(rng.fork('houses')); this.furnish(rng.fork('ground')); this.plant(rng.fork('trees')); this.fence()
+      for (const s of this.solids) this.eachCell(s, (k) => { (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(s) })
+      for (const t of this.trees) this.eachCell(box(t.x - 1, t.z - 1, t.x + 1, t.z + 1), (k) => { (this.treeGrid.get(k) ?? this.treeGrid.set(k, []).get(k)!).push(t) })
+      if (this.open(rng.fork('shops'))) return
+    }
   }
+
+  private clear() {
+    for (const l of [this.nodes, this.edges, this.buildings, this.trees, this.places, this.solids, this.stands]) l.length = 0
+    this.byKey.clear(); this.grid.clear(); this.treeGrid.clear()
+  }
+
+  sectorOf(x: number, z: number) { const p = this.plan; return (z < (p.canal.z0 + p.canal.z1) / 2 ? 0 : 3) + (x < p.xs[MIDDLE] ? 0 : x < p.xs[EAST] ? 1 : 2) }
+  private isGround(c: number, r: number) { const g = this.plan.ground; return c === g.col && (r === g.row || r === g.row + 1) }
+  private colKind(c: number, r: number): EdgeKind { return has(this.plan.goneCols, c, r) ? null : has(this.plan.laneCols, c, r) ? 'lane' : 'road' }
+  private rowKind(r: number, c: number): EdgeKind { return has(this.plan.goneRows, r, c) ? null : 'road' }
+  /** Bridges over the canal: where, and half how wide. */
+  get bridges(): { x: number; half: number }[] { return this.plan.xs.flatMap((x, c) => { const k = this.colKind(c, this.plan.canal.row); return k ? [{ x, half: k === 'road' ? ROAD_HALF : LANE_HALF }] : [] }) }
 
   near(p: Vec): readonly Box[] { return this.grid.get(cellKey(p.x, p.z)) ?? [] }
   treesNear(p: Vec): readonly Tree[] { return this.treeGrid.get(cellKey(p.x, p.z)) ?? [] }
@@ -155,23 +113,24 @@ export class City {
       const b = axis === 'h' ? this.node(stops[i + 1], line) : this.node(line, stops[i + 1])
       const e: Edge = {
         id: this.edges.length, a, b, axis, kind, name, half: kind === 'road' ? ROAD_HALF : LANE_HALF, length: stops[i + 1] - stops[i],
-        crossing: axis === 'h' && stops[i] < RAIL.x && stops[i + 1] > RAIL.x, bridge: axis === 'v' && stops[i] < CANAL.z0 && stops[i + 1] > CANAL.z1,
+        crossing: axis === 'h' && stops[i] < this.plan.rail.x && stops[i + 1] > this.plan.rail.x, bridge: axis === 'v' && stops[i] < this.plan.canal.z0 && stops[i + 1] > this.plan.canal.z1,
       }
       this.edges.push(e); this.nodes[a].edges.push(e.id); this.nodes[b].edges.push(e.id)
     }
   }
 
   private layStreets() {
+    const { xs, zs, lanes, ground, rowNames, colNames } = this.plan
     // Where lanes meet the streets they start from.
-    const cutsOnRow = (r: number, c: number) => LANES.filter((l) => l.axis === 'v' && l.cells.some(([lc, lr]) => lc === c && (lr === r || lr === r - 1))).map((l) => l.at)
-    const cutsOnCol = (c: number, r: number) => LANES.filter((l) => l.axis === 'h' && l.cells.some(([lc, lr]) => lr === r && (lc === c || lc === c - 1))).map((l) => l.at)
-    ZS.forEach((z, r) => { for (let c = 0; c < XS.length - 1; c++) { const k = rowKind(r, c); if (k) this.street('h', z, XS[c], XS[c + 1], cutsOnRow(r, c), k, ROW_NAMES[r]) } })
-    XS.forEach((x, c) => { for (let r = 0; r < ZS.length - 1; r++) { const k = colKind(c, r); if (k) this.street('v', x, ZS[r], ZS[r + 1], cutsOnCol(c, r), k, COL_NAMES[c]) } })
-    for (const l of LANES) for (const [c, r] of l.cells) {
-      if (l.axis === 'h') this.street('h', l.at, XS[c], XS[c + 1], [], 'lane', 'the lane')
+    const cutsOnRow = (r: number, c: number) => lanes.filter((l) => l.axis === 'v' && l.cells.some(([lc, lr]) => lc === c && (lr === r || lr === r - 1))).map((l) => l.at)
+    const cutsOnCol = (c: number, r: number) => lanes.filter((l) => l.axis === 'h' && l.cells.some(([lc, lr]) => lr === r && (lc === c || lc === c - 1))).map((l) => l.at)
+    zs.forEach((z, r) => { for (let c = 0; c < xs.length - 1; c++) { const k = this.rowKind(r, c); if (k) this.street('h', z, xs[c], xs[c + 1], cutsOnRow(r, c), k, rowNames[r]) } })
+    xs.forEach((x, c) => { for (let r = 0; r < zs.length - 1; r++) { const k = this.colKind(c, r); if (k) this.street('v', x, zs[r], zs[r + 1], cutsOnCol(c, r), k, colNames[c]) } })
+    for (const l of lanes) for (const [c, r] of l.cells) {
+      if (l.axis === 'h') this.street('h', l.at, xs[c], xs[c + 1], [], 'lane', 'the lane')
       // The track over the open ground has no street in its middle.
-      else if (isGround(c, r)) { if (r === 3) this.street('v', l.at, ZS[3], ZS[5], [], 'lane', 'the maidan track') }
-      else this.street('v', l.at, ZS[r], ZS[r + 1], [], 'lane', 'the lane')
+      else if (this.isGround(c, r)) { if (r === ground.row) this.street('v', l.at, zs[r], zs[r + 2], [], 'lane', TRACK) }
+      else this.street('v', l.at, zs[r], zs[r + 1], [], 'lane', 'the lane')
     }
     for (const n of this.nodes) {
       const roads = n.edges.map((id) => this.edges[id]).filter((e) => e.kind === 'road')
@@ -180,26 +139,62 @@ export class City {
     }
   }
 
+  /** Is this a plan that cars never get stuck in, with room for everything that has to happen? */
+  private drivable() {
+    const roads = (n: Node) => n.edges.filter((id) => this.edges[id].kind === 'road')
+    if (this.edges.some((e) => e.length < 15)) return false
+    // No dead ends: every place that a car can reach has a second way out.
+    if (this.nodes.some((n) => (roads(n).length === 1) || n.edges.length < 2)) return false
+    // Every street can be reached from every other, by car as well.
+    for (const byCar of [true, false]) {
+      const mine = (id: number) => !byCar || this.edges[id].kind === 'road', all = this.nodes.filter((n) => n.edges.some(mine)), seen = new Set([all[0].id]), todo = [all[0]]
+      for (let n = todo.pop(); n; n = todo.pop()) for (const id of n.edges) if (mine(id)) { const e = this.edges[id], o = e.a === n.id ? e.b : e.a; if (!seen.has(o)) { seen.add(o); todo.push(this.nodes[o]) } }
+      if (seen.size < all.length) return false
+    }
+    // Two bridges next to each other would leave one side of the city without any.
+    const b = this.bridges.filter((o) => o.half === ROAD_HALF), { xs, zs } = this.plan
+    if (b[b.length - 1].x - b[0].x < 180) return false
+    const long = this.edges.filter((e) => { const a = this.nodes[e.a]; return e.kind === 'road' && e.length > 48 && !e.crossing && !e.bridge && (e.axis === 'h' ? a.z !== zs[0] && a.z !== zs[5] : a.x !== xs[0] && a.x !== xs[6]) })
+    return long.length >= 7 && this.avenues().length >= 3
+  }
+
+  /** Straight pieces of road without a level crossing, not on the edge of the map, long enough to walk a wedding along. */
+  avenues(): { axis: 'h' | 'v'; line: number; from: number; to: number }[] {
+    const out: { axis: 'h' | 'v'; line: number; from: number; to: number }[] = [], { xs, zs } = this.plan
+    for (const axis of ['h', 'v'] as const) for (const line of (axis === 'h' ? zs : xs).slice(1, -1)) {
+      const parts = this.edges.filter((e) => { const a = this.nodes[e.a]; return e.axis === axis && e.kind === 'road' && !e.crossing && (axis === 'h' ? a.z : a.x) === line }).map((e) => { const a = this.nodes[e.a], s = axis === 'h' ? a.x : a.z; return { from: s, to: s + e.length } }).sort((a, b) => a.from - b.from)
+      const runs: { from: number; to: number }[] = []
+      for (const p of parts) { const l = runs[runs.length - 1]; if (l && l.to === p.from) l.to = p.to; else runs.push({ ...p }) }
+      for (const r of runs) if (r.to - r.from > 106) out.push({ axis, line, ...r })
+    }
+    return out
+  }
+
   private build(rng: Rng) {
+    const { xs, zs, canal, rail, lanes } = this.plan
     const inset = (k: EdgeKind) => (k === 'road' ? FRONT : k === 'lane' ? LANE_HALF + 0.6 : 0)
-    for (let c = 0; c < XS.length - 1; c++) for (let r = 0; r < ZS.length - 1; r++) {
-      if (isGround(c, r)) continue
-      const whole = box(XS[c] + inset(colKind(c, r)), ZS[r] + inset(rowKind(r, c)), XS[c + 1] - inset(colKind(c + 1, r)), ZS[r + 1] - inset(rowKind(r + 1, c)))
+    for (let c = 0; c < xs.length - 1; c++) for (let r = 0; r < zs.length - 1; r++) {
+      if (this.isGround(c, r)) continue
+      const whole = box(xs[c] + inset(this.colKind(c, r)), zs[r] + inset(this.rowKind(r, c)), xs[c + 1] - inset(this.colKind(c + 1, r)), zs[r + 1] - inset(this.rowKind(r + 1, c)))
       let parts = [whole]
-      // The south bank of the canal is a garden.
-      if (r === CANAL.row) parts = [box(whole.x0, whole.z0, whole.x1, CANAL.z0 - 2)]
-      if (c === RAIL.col) parts = parts.flatMap((p) => [box(p.x0, p.z0, RAIL.x0 - 1, p.z1), box(RAIL.x1 + 1, p.z0, p.x1, p.z1)])
-      for (const l of LANES) if (l.cells.some(([lc, lr]) => lc === c && lr === r)) {
+      // One bank of the canal is a garden.
+      if (r === canal.row) parts = [canal.garden > 0 ? box(whole.x0, whole.z0, whole.x1, canal.z0 - 2) : box(whole.x0, canal.z1 + 2, whole.x1, whole.z1)]
+      if (c === rail.col) parts = parts.flatMap((p) => [box(p.x0, p.z0, rail.x0 - 1, p.z1), box(rail.x1 + 1, p.z0, p.x1, p.z1)])
+      for (const l of lanes) if (l.cells.some(([lc, lr]) => lc === c && lr === r)) {
         const g = LANE_HALF + 0.6
         parts = parts.flatMap((p) => (l.axis === 'v' ? [box(p.x0, p.z0, l.at - g, p.z1), box(l.at + g, p.z0, p.x1, p.z1)] : [box(p.x0, p.z0, p.x1, l.at - g), box(p.x0, l.at + g, p.x1, p.z1)]))
+      }
+      // Where a street turns because the next section is missing, the corner stays free.
+      for (const n of this.nodes) {
+        const g = n.edges.some((id) => this.edges[id].kind === 'road') ? FRONT : LANE_HALF + 0.6, q = box(n.x - g, n.z - g, n.x + g, n.z + g)
+        parts = parts.flatMap((p) => (q.x1 <= p.x0 || q.x0 >= p.x1 || q.z1 <= p.z0 || q.z0 >= p.z1 ? [p] : [box(p.x0, p.z0, q.x0, p.z1), box(q.x1, p.z0, p.x1, p.z1), box(Math.max(p.x0, q.x0), p.z0, Math.min(p.x1, q.x1), q.z0), box(Math.max(p.x0, q.x0), q.z1, Math.min(p.x1, q.x1), p.z1)].filter((o) => o.x1 > o.x0 && o.z1 > o.z0)))
       }
       for (const p of parts) this.lots(p, rng)
     }
     // Houses all round the edge close the city off.
-    const b = this.bounds, [w, e] = [XS[0] - FRONT, XS[6] + FRONT], [n, s] = [ZS[0] - FRONT, ZS[5] + FRONT]
+    const b = this.bounds, [w, e] = [xs[0] - FRONT, xs[6] + FRONT], [n, s] = [zs[0] - FRONT, zs[5] + FRONT]
     for (const p of [box(b.x0, n, w, s), box(e, n, b.x1, s)]) this.lots(p, rng)
-    for (const [z0, z1] of [[b.z0, n], [s, b.z1]]) { this.lots(box(b.x0, z0, RAIL.x0 - 1, z1), rng); this.lots(box(RAIL.x1 + 1, z0, b.x1, z1), rng) }
-    this.landmark('clock', -14, -62); this.landmark('station', 86, -36); this.landmark('cinema', 20, -118); this.landmark('tank', 146, 92)
+    for (const [z0, z1] of [[b.z0, n], [s, b.z1]]) { this.lots(box(b.x0, z0, rail.x0 - 1, z1), rng); this.lots(box(rail.x1 + 1, z0, b.x1, z1), rng) }
   }
 
   private lots(b: Box, rng: Rng) {
@@ -208,44 +203,76 @@ export class City {
     if (w > 21 || (w > 15 && w >= d && rng.chance(0.6))) { const x = b.x0 + w * rng.range(0.38, 0.62); this.lots({ ...b, x1: x }, rng); this.lots({ ...b, x0: x }, rng); return }
     if (d > 21 || (d > 15 && rng.chance(0.6))) { const z = b.z0 + d * rng.range(0.38, 0.62); this.lots({ ...b, z1: z }, rng); this.lots({ ...b, z0: z }, rng); return }
     const floors = rng.pick([1, 2, 2, 2, 3])
-    this.buildings.push({ box: b, height: floors * 3.1 + rng.range(0.4, 1.2), tone: rng.next(), roof: rng.next(), sector: sectorOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) })
+    this.buildings.push({ box: b, height: floors * 3.1 + rng.range(0.4, 1.2), tone: rng.next(), roof: rng.next(), sector: this.sectorOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) })
   }
 
-  private landmark(kind: NonNullable<Building['landmark']>, x: number, z: number) {
-    const mid = (b: Building) => Math.hypot((b.box.x0 + b.box.x1) / 2 - x, (b.box.z0 + b.box.z1) / 2 - z)
-    const best = this.buildings.reduce((a, b) => (mid(b) < mid(a) ? b : a))
-    best.landmark = kind; best.height = { clock: 5, tank: 3.5, station: 6, cinema: 9 }[kind]
+  /** What stands on the open ground, to the west of its track. */
+  private furnish(rng: Rng) {
+    const { xs, zs, ground: g } = this.plan, x0 = xs[g.col] + 15, x1 = g.track - 6, z0 = zs[g.row] + 23, z1 = zs[g.row + 2] - 23, mid = (z0 + z1) / 2
+    if (g.kind === 'talaab') this.stands.push({ kind: 'pond', box: box(x0, z0 + 4, x1, z1 - 4) })
+    if (g.kind === 'mela') {
+      this.stands.push({ kind: 'wheel', box: box((x0 + x1) / 2 - 3, mid - 2, (x0 + x1) / 2 + 3, mid + 2) })
+      for (let z = z0; z < z1 - 3; z += rng.range(7.5, 9.5)) if (Math.abs(z + 1.8 - mid) > 9) this.stands.push({ kind: 'tent', box: box(x0, z, x0 + 3.6, z + 3.6) })
+    }
   }
 
   private plant(rng: Rng) {
-    const add = (x: number, z: number) => this.trees.push({ x, z, size: rng.range(0.8, 1.25) })
+    const { xs, zs, ground: g, canal, rail } = this.plan, add = (x: number, z: number) => this.trees.push({ x, z, size: rng.range(0.8, 1.25) })
     // Round the open ground, with room to drive between them.
-    for (let z = ZS[3] + 16; z < ZS[5] - 12; z += 13) { add(XS[2] + 10.5, z + rng.range(-2, 2)); add(XS[3] - 10.5, z + rng.range(-2, 2)) }
-    for (let x = XS[2] + 22; x < XS[3] - 14; x += 12) if (Math.abs(x + 22) > 6) { add(x, ZS[3] + 11 + rng.range(0, 2)); add(x, ZS[5] - 11 - rng.range(0, 2)) }
+    for (let z = zs[g.row] + 16; z < zs[g.row + 2] - 12; z += 13) { add(xs[g.col] + 10.5, z + rng.range(-2, 2)); add(xs[g.col + 1] - 10.5, z + rng.range(-2, 2)) }
+    for (let x = xs[g.col] + 22; x < xs[g.col + 1] - 14; x += 12) if (Math.abs(x - g.track) > 6) { add(x, zs[g.row] + 11 + rng.range(0, 2)); add(x, zs[g.row + 2] - 11 - rng.range(0, 2)) }
     // The canal garden.
-    for (let x = XS[0] + 14; x < XS[6] - 10; x += rng.range(11, 19)) if ([1, 3, 5, 6].every((c) => Math.abs(x - XS[c]) > 9) && Math.abs(x - RAIL.x) > 8) add(x, rng.range(-2.5, 9))
+    const near = canal.garden > 0 ? canal.z1 : canal.z0
+    for (let x = xs[0] + 14; x < xs[6] - 10; x += rng.range(11, 19)) if (this.bridges.every((b) => Math.abs(x - b.x) > 9) && Math.abs(x - rail.x) > 8) add(x, near + canal.garden * rng.range(3.5, 15))
   }
 
   private fence() {
-    for (const b of this.buildings) this.solids.push(b.box)
-    const bank = [...[1, 3, 5].map((c) => [XS[c], ROAD_HALF]), [XS[6], LANE_HALF]]
-    let x = this.bounds.x0
-    for (const [at, half] of bank) { this.solids.push(box(x, CANAL.z0, at - half, CANAL.z1)); x = at + half }
-    this.solids.push(box(x, CANAL.z0, this.bounds.x1, CANAL.z1))
+    const { xs, zs, canal, rail } = this.plan, b = this.bounds
+    for (const h of this.buildings) this.solids.push(h.box)
+    for (const s of this.stands) this.solids.push(s.box)
+    let x = b.x0
+    for (const { x: at, half } of this.bridges) { this.solids.push(box(x, canal.z0, at - half, canal.z1)); x = at + half }
+    this.solids.push(box(x, canal.z0, b.x1, canal.z1))
     // The outer ends of the garden.
-    this.solids.push(box(this.bounds.x0, CANAL.z1, XS[0] - FRONT, ZS[3]), box(XS[6] + FRONT, CANAL.z1, this.bounds.x1, ZS[3]))
-    let z = this.bounds.z0
-    for (const r of RAIL.rows) { this.solids.push(box(RAIL.x0 - 0.3, z, RAIL.x1 + 0.3, ZS[r] - ROAD_HALF)); z = ZS[r] + ROAD_HALF }
-    this.solids.push(box(RAIL.x0 - 0.3, z, RAIL.x1 + 0.3, this.bounds.z1))
+    const [g0, g1] = canal.garden > 0 ? [canal.z1, zs[canal.row + 1]] : [zs[canal.row], canal.z0]
+    this.solids.push(box(b.x0, g0, xs[0] - FRONT, g1), box(xs[6] + FRONT, g0, b.x1, g1))
+    let z = b.z0
+    for (const r of rail.rows) { this.solids.push(box(rail.x0 - 0.3, z, rail.x1 + 0.3, zs[r] - ROAD_HALF)); z = zs[r] + ROAD_HALF }
+    this.solids.push(box(rail.x0 - 0.3, z, rail.x1 + 0.3, b.z1))
   }
 
-  private open() {
-    PLACES.forEach(([name, axis, line, cell, t, side, goods], id) => {
-      const lines = axis === 'h' ? XS : ZS, along = lines[cell] + (lines[cell + 1] - lines[cell]) * t, off = side * 7.4
-      const p = axis === 'h' ? { x: along, z: ZS[line] + off } : { x: XS[line] + off, z: along }
-      const on = this.nearest(axis === 'h' ? { x: along, z: ZS[line] } : { x: XS[line], z: along })
-      this.places.push({ id, name, ...p, nx: axis === 'h' ? 0 : side, nz: axis === 'h' ? side : 0, edge: on.edge.id, s: on.s, sector: sectorOf(p.x, p.z), goods, station: name.endsWith('Station') })
-    })
+  /** Finds a front for every shop: on a road, against a house, spread over all parts of the city. False if there is no room. */
+  private open(rng: Rng): boolean {
+    type Front = Omit<Place, 'id' | 'name' | 'goods' | 'station'>
+    const { rail, shops } = this.plan, fronts: Front[] = []
+    for (const e of this.edges) if (e.kind === 'road' && !e.bridge) for (let s = 14; s <= e.length - 14; s += 4) for (const side of [1, -1] as const) {
+      const p = this.at(e, s, side * 7.4), wall = (along: number) => { const q = this.at(e, s + along, side * (FRONT + 0.8)); return this.buildings.some((b) => inBox(b.box, q)) }
+      if (Math.abs(p.x - rail.x) < 13 || this.near(p).some((b) => inBox(b, p, 0.8)) || this.treesNear(p).some((t) => dist(t, p) < 4) || ![-2.6, 0, 2.6].every(wall)) continue
+      fronts.push({ ...p, nx: e.axis === 'h' ? 0 : side, nz: e.axis === 'h' ? side : 0, edge: e.id, s, sector: this.sectorOf(p.x, p.z) })
+    }
+    const taken: Front[] = [], use = (f: Front, shop: Shop) => { taken.push(f); this.places.push({ ...f, id: this.places.length, name: shop.name, goods: shop.goods, station: shop.mark === 'station' }); if (shop.mark) this.landmark(shop.mark, f) }
+    // The station first: by a level crossing, as close to the rails as it can be.
+    const byRail = fronts.filter((f) => this.edges[f.edge].crossing).sort((a, b) => Math.abs(a.x - rail.x) - Math.abs(b.x - rail.x))
+    if (!byRail.length) return false
+    use(rng.pick(byRail.slice(0, 6)), shops[0])
+    const rest = rng.shuffle(shops.slice(1, 4)).concat(shops.slice(4)), each = PLACES / 6
+    // The landmarks go round the sectors before the ordinary shops do.
+    for (let i = 0, from = rng.int(0, 5); i < rest.length; i++) {
+      const count = (s: number) => taken.filter((t) => t.sector === s).length, sector = [0, 1, 2, 3, 4, 5].map((k) => (k + from + i) % 6).filter((s) => count(s) < each).sort((a, b) => count(a) - count(b))[0]
+      const here = fronts.filter((f) => f.sector === sector)
+      let f: Front | undefined
+      for (let apart = 40; apart >= 17 && !f; apart -= 4) { const fits = here.filter((h) => taken.every((t) => dist(t, h) > apart)); if (fits.length) f = rng.pick(fits) }
+      if (!f) return false
+      use(f, rest[i])
+    }
+    // Runs start a little before a shop.
+    return this.places.filter((p) => !p.station && (p.s > 46 || this.edges[p.edge].length - p.s > 46)).length >= 3
+  }
+
+  /** The house behind a shop becomes a landmark. */
+  private landmark(kind: LandmarkKind, f: { x: number; z: number; nx: number; nz: number }) {
+    const q = { x: f.x + f.nx * 3.6, z: f.z + f.nz * 3.6 }, house = this.buildings.find((b) => inBox(b.box, q))!
+    house.landmark = kind; house.height = { clock: 5, tank: 3.5, station: 6, cinema: 9, library: 6, kiln: 3.5, kite: 6.5 }[kind]; house.nx = -f.nx; house.nz = -f.nz
   }
 
   private eachCell(b: Box, use: (key: number) => void) {

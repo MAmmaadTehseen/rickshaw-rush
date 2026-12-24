@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type City, RAIL, sectorOf } from '../sim/city'
+import type { City } from '../sim/city'
 import { type Pose, type Vec, clamp, lerp, wrap } from '../sim/math'
 import { CARS, type CarKind } from '../sim/traffic'
 import { TRAIN, trainNose } from '../sim/troubles'
@@ -24,18 +24,22 @@ export class View {
   readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
   private readonly sky: Sky
+  /** Everything that belongs to one city and goes when another one comes. */
+  private town = new THREE.Group()
+  private wheel: THREE.Object3D | null = null
+  private city!: City
   private readonly me = new RickshawModel()
   private readonly ghost: THREE.Mesh
   private readonly fleets = new Map<CarKind, THREE.InstancedMesh>()
   private readonly train = trainModel(TRAIN.length)
-  private readonly crowd: Crowd
+  private crowd!: Crowd
   private readonly bits: Bits
   private readonly skids: Skids
   private readonly rain: Rain
   private readonly beacons: Beacons
   private readonly trail: Trail
-  private readonly signals: Signals
-  private readonly pools: THREE.InstancedMesh
+  private signals!: Signals
+  private pools!: THREE.InstancedMesh
   private readonly ball: THREE.Mesh
   private readonly landing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
   private readonly was = { x: 0, z: 0, yaw: 0, cars: new Float32Array(TUNING.cars * 3) }
@@ -57,13 +61,25 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap
     const s = this.scene; this.sky = new Sky(s); this.chase = new Chase(this.camera, city)
-    const drawn = drawCity(city); s.add(drawn.group, this.me.root, this.train)
+    s.add(this.me.root, this.train)
     for (const kind of Object.keys(CARS) as CarKind[]) { const o = new THREE.InstancedMesh(carGeometry(kind), paintTinted, TUNING.cars); o.castShadow = true; o.frustumCulled = false; o.setColorAt(0, tint.set('#fff')); this.fleets.set(kind, o); s.add(o) }
     this.ghost = new THREE.Mesh(carGeometry('rickshaw'), new THREE.MeshBasicMaterial({ color: '#8fe8ff', transparent: true, opacity: 0.34, depthWrite: false })); s.add(this.ghost)
-    this.crowd = new Crowd(s, city); this.bits = new Bits(s); this.skids = new Skids(s); this.rain = new Rain(s); this.beacons = new Beacons(s); this.trail = new Trail(s); this.signals = new Signals(s, city)
-    this.pools = this.drawPools(drawn.poles); s.add(this.pools)
+    this.bits = new Bits(s); this.skids = new Skids(s); this.rain = new Rain(s); this.beacons = new Beacons(s); this.trail = new Trail(s)
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), new THREE.MeshBasicMaterial({ color: '#d8ff3a' })); this.landing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8ff3a', transparent: true, depthWrite: false })); s.add(this.ball, this.landing)
-    this.resize()
+    this.load(city); this.resize()
+  }
+
+  /** Takes the old city down and builds another one. */
+  load(city: City) {
+    if (this.city === city) return
+    this.scene.remove(this.town)
+    this.town.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); const m = o.material as THREE.MeshBasicMaterial; if (![paint, paintMany, paintTinted].includes(m as never)) { m.map?.dispose(); m.dispose() } } if (o instanceof THREE.InstancedMesh) o.dispose() })
+    this.city = this.chase.city = city; this.town = new THREE.Group()
+    const drawn = drawCity(city), { xs, canal, day } = city.plan
+    this.town.add(drawn.group); this.wheel = drawn.wheel; if (drawn.wheel) this.town.add(drawn.wheel)
+    this.crowd = new Crowd(this.town, city); this.signals = new Signals(this.town, city); this.pools = this.drawPools(drawn.poles); this.town.add(this.pools)
+    light.uParts.value.set(xs[2], xs[4], (canal.z0 + canal.z1) / 2); this.sky.day = day
+    this.scene.add(this.town)
   }
 
   /** Soft circles of lamplight on the ground. */
@@ -80,7 +96,7 @@ export class View {
   }
 
   /** A new run begins. */
-  reset(w: World) { this.skids.clear(); this.crowd.reset(); this.chase.cut(); this.power.fill(1); this.wet = 0; this.remember(w) }
+  reset(w: World) { this.load(w.city); this.skids.clear(); this.crowd.reset(); this.chase.cut(); this.power.fill(1); this.wet = 0; this.remember(w) }
 
   /** Keeps where things are before a step, to draw smoothly between two steps. */
   remember(w: World) {
@@ -97,6 +113,7 @@ export class View {
     if (e.type === 'catch') b.throw(e.x, 1.6, e.z, { count: 26, colours: ['#d8ff3a', '#ffffff'], speed: 5, rise: 8, size: 0.2, life: 1 })
     if (e.type === 'nearMiss') b.throw(e.x, 1, e.z, { count: 5, colours: ['#ffffff', '#ffe9a0'], speed: 4, rise: 3, size: 0.12, life: 0.4 })
     if (e.type === 'hit') this.crowd.hit()
+    if (e.type === 'field') b.throw(e.x, 1, e.z, { count: 8, colours: ['#d8ff3a'], speed: 4, rise: 5, size: 0.16, life: 0.6 })
     if (e.type === 'stumps') b.throw(e.x, 0.5, e.z, { count: 9, colours: ['#f2dfb0'], speed: 5, rise: 6, size: 0.3, life: 0.9 })
   }
 
@@ -112,6 +129,7 @@ export class View {
     this.ghost.visible = !!o.ghost; if (o.ghost) { this.ghost.position.set(o.ghost.x, 0.06, o.ghost.z); this.ghost.rotation.y = o.ghost.yaw }
     this.cars(w, alpha); this.express(w); this.cricketBall(w)
     this.crowd.update(w, x, z, dt, t); this.signals.update(w, t)
+    if (this.wheel) this.wheel.rotation.x = t * 0.22
     this.trails(w, x, z, yaw, dt)
     this.chase.update(p, x, z, yaw, dt, o.orbit)
     this.beacons.show(o.marks, this.camera, t); this.trail.show(o.trail, o.trailColour, t)
@@ -132,7 +150,7 @@ export class View {
     const night = light.uNight.value
     if (!changed && Math.abs(night - (this.pools.userData.night ?? -1)) < 0.01) return
     this.pools.userData.night = night
-    ;(this.pools.userData.at as Vec[]).forEach((p, i) => { const on = this.power[sectorOf(p.x, p.z)]; this.pools.setColorAt(i, tint.setRGB(1, 0.66, 0.32).multiplyScalar(0.5 * on * night)) }); this.pools.instanceColor!.needsUpdate = true
+    ;(this.pools.userData.at as Vec[]).forEach((p, i) => { const on = this.power[this.city.sectorOf(p.x, p.z)]; this.pools.setColorAt(i, tint.setRGB(1, 0.66, 0.32).multiplyScalar(0.5 * on * night)) }); this.pools.instanceColor!.needsUpdate = true
   }
 
   private cars(w: World, alpha: number) {
@@ -146,7 +164,7 @@ export class View {
 
   private express(w: World) {
     const t = w.active.find((a) => a.kind === 'train'); this.train.visible = !!t
-    if (t?.kind === 'train') { this.train.position.set(RAIL.x, 0.15, trainNose(t, w.time)); this.train.rotation.y = t.dir > 0 ? 0 : Math.PI }
+    if (t?.kind === 'train') { this.train.position.set(this.city.plan.rail.x, 0.15, trainNose(this.city, t, w.time)); this.train.rotation.y = t.dir > 0 ? 0 : Math.PI }
   }
 
   private cricketBall(w: World) {

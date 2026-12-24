@@ -1,10 +1,12 @@
 import * as THREE from 'three'
-import { CANAL, XS } from '../sim/city'
+import type { Day } from '../sim/plan'
 
 /** What every surface in the city needs to know about light. One set of uniforms, shared by all materials. */
 export const light = {
   /** Electricity in each part of the city, 0 off to 1 on. */
   uPower: { value: [1, 1, 1, 1, 1, 1] },
+  /** Where the parts of the city meet: two lines across x and one across z. */
+  uParts: { value: new THREE.Vector3() },
   /** 0 afternoon to 1 night. */
   uNight: { value: 0.3 },
   /** Where the headlight is (x, z) and where it points. */
@@ -30,13 +32,14 @@ const FRAGMENT_TOP = /* glsl */ `
   varying float vGlow;
   varying vec3 vCity;
   uniform float uPower[6];
+  uniform vec3 uParts;
   uniform float uNight;
   uniform vec4 uHead;
   uniform float uTime;
   uniform float uWet;
   /** Electricity at a point, soft over the borders between feeders. */
   float powerAt(vec3 p) {
-    float a = smoothstep(-4.0, 4.0, p.x - ${XS[2].toFixed(1)}), b = smoothstep(-4.0, 4.0, p.x - ${XS[4].toFixed(1)}), s = smoothstep(-4.0, 4.0, p.z - ${((CANAL.z0 + CANAL.z1) / 2).toFixed(1)});
+    float a = smoothstep(-4.0, 4.0, p.x - uParts.x), b = smoothstep(-4.0, 4.0, p.x - uParts.y), s = smoothstep(-4.0, 4.0, p.z - uParts.z);
     float north = mix(mix(uPower[0], uPower[1], a), uPower[2], b), south = mix(mix(uPower[3], uPower[4], a), uPower[5], b);
     return mix(north, south, s);
   }
@@ -75,13 +78,32 @@ export const paint = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
 export const paintTinted = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
 export const paintMany = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
 
-/** Colours of the hour, from golden afternoon to blue dusk. */
-const HOURS = [
+interface Hour { at: number; sky: string; sun: string; sunPower: number; air: string; ground: string; airPower: number; night: number; height: number }
+/** Colours of the hour through a run. It is never quite bright day: a power cut has to be seen. */
+const HOURS: Record<Day, Hour[]> = {
+  evening: [
   { at: 0, sky: '#f3b27a', sun: '#ffc98a', sunPower: 2.9, air: '#c9b4c9', ground: '#a87f63', airPower: 1.35, night: 0.32, height: 0.62 },
   { at: 0.45, sky: '#e58a74', sun: '#ff9a63', sunPower: 2.3, air: '#a996c6', ground: '#8d6a6c', airPower: 1.2, night: 0.62, height: 0.42 },
   { at: 0.75, sky: '#7f6aa3', sun: '#e58a8a', sunPower: 1.2, air: '#7f86cf', ground: '#5f5a80', airPower: 1.15, night: 0.88, height: 0.36 },
   { at: 1, sky: '#3b437e', sun: '#8fa0e8', sunPower: 0.85, air: '#6a78c8', ground: '#4a4c78', airPower: 1.1, night: 1, height: 0.6 },
-]
+  ],
+  dawn: [
+    { at: 0, sky: '#4b5590', sun: '#9aa8ee', sunPower: 0.9, air: '#7480c8', ground: '#50507c', airPower: 1.15, night: 1, height: 0.5 },
+    { at: 0.35, sky: '#c98aa6', sun: '#ff9f8f', sunPower: 1.7, air: '#a79ad0', ground: '#7d667c', airPower: 1.2, night: 0.78, height: 0.32 },
+    { at: 0.7, sky: '#f7c79a', sun: '#ffc68a', sunPower: 2.6, air: '#c3bcd6', ground: '#a3836f', airPower: 1.3, night: 0.48, height: 0.42 },
+    { at: 1, sky: '#a9d8ec', sun: '#fff0cf', sunPower: 3, air: '#cfe0ee', ground: '#a8957c', airPower: 1.4, night: 0.32, height: 0.7 },
+  ],
+  monsoon: [
+    { at: 0, sky: '#9db7b4', sun: '#f3f0cf', sunPower: 1.7, air: '#c4d6d4', ground: '#7f8a78', airPower: 1.6, night: 0.42, height: 0.8 },
+    { at: 0.5, sky: '#7f9aa0', sun: '#d9dcc2', sunPower: 1.2, air: '#a9c2c8', ground: '#6c7a72', airPower: 1.5, night: 0.62, height: 0.7 },
+    { at: 1, sky: '#465e70', sun: '#a9c0d0', sunPower: 0.8, air: '#7d98ac', ground: '#4d5c62', airPower: 1.3, night: 0.95, height: 0.6 },
+  ],
+  night: [
+    { at: 0, sky: '#4a3b78', sun: '#c79ad8', sunPower: 0.95, air: '#8078c8', ground: '#564b78', airPower: 1.2, night: 0.95, height: 0.5 },
+    { at: 0.4, sky: '#252c60', sun: '#a6b6ff', sunPower: 0.95, air: '#6474c4', ground: '#40446c', airPower: 1.2, night: 1, height: 0.7 },
+    { at: 1, sky: '#1b2450', sun: '#b4c4ff', sunPower: 1, air: '#6076c0', ground: '#3c446a', airPower: 1.2, night: 1, height: 0.8 },
+  ],
+}
 const c1 = new THREE.Color(), c2 = new THREE.Color()
 
 export class Sky {
@@ -90,6 +112,7 @@ export class Sky {
   readonly color = new THREE.Color()
   private readonly fog = new THREE.Fog('#fff', 90, 260)
   private height = 0.6
+  day: Day = 'evening'
 
   constructor(scene: THREE.Scene) {
     scene.add(this.sun, this.sun.target, this.air); scene.fog = this.fog; scene.background = this.color
@@ -100,9 +123,10 @@ export class Sky {
 
   /** k: 0 at the start of a run, 1 at its end. */
   set(k: number, rain: number) {
+    const hours = HOURS[this.day]
     let i = 0
-    while (i < HOURS.length - 2 && k > HOURS[i + 1].at) i++
-    const a = HOURS[i], b = HOURS[i + 1], t = THREE.MathUtils.clamp((k - a.at) / (b.at - a.at), 0, 1), mix = (x: number, y: number) => x + (y - x) * t
+    while (i < hours.length - 2 && k > hours[i + 1].at) i++
+    const a = hours[i], b = hours[i + 1], t = THREE.MathUtils.clamp((k - a.at) / (b.at - a.at), 0, 1), mix = (x: number, y: number) => x + (y - x) * t
     const wet = (c: THREE.Color) => c.lerp(c2.set('#6d7f96'), rain * 0.55)
     wet(this.color.set(a.sky).lerp(c1.set(b.sky), t)); this.fog.color.copy(this.color)
     this.fog.near = mix(95, 80) - rain * 45; this.fog.far = 270 - rain * 90
@@ -116,6 +140,7 @@ export class Sky {
   follow(x: number, z: number) {
     const texel = 116 / 1536 * 4, sx = Math.round(x / texel) * texel, sz = Math.round(z / texel) * texel
     this.sun.target.position.set(sx, 0, sz)
-    this.sun.position.set(sx - 62, 30 + 70 * this.height, sz + 48)
+    // The morning sun is on the other side.
+    this.sun.position.set(sx + (this.day === 'dawn' ? 62 : -62), 30 + 70 * this.height, sz + 48)
   }
 }

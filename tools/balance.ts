@@ -8,7 +8,6 @@ import { City } from '../src/sim/city'
 import { World } from '../src/sim/world'
 
 const count = Number(process.argv[2] ?? 20), only = process.argv[3]
-const city = new City()
 const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / (l.length || 1)
 const at = (l: number[], q: number) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * q))]
 const f = (n: number, d = 0) => n.toFixed(d).padStart(7)
@@ -20,7 +19,7 @@ for (const [key, skill] of Object.entries(SKILLS) as [string, Skill][]) {
   let jammed = 0
   const t0 = performance.now()
   for (let i = 0; i < count; i++) {
-    const seed = `balance-${i}`, w = new World(city, seed), bot = new Bot(skill, seed)
+    const seed = `balance-${i}`, w = new World(new City(seed), seed), bot = new Bot(skill, seed)
     let still = 0, worst = 0, at = ''
     const held = new Map<number, number>()
     while (w.phase !== 'over') {

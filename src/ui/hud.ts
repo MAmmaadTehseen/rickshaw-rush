@@ -28,7 +28,7 @@ export class Hud {
   private bannerLeft = 0
   private shown = 0
 
-  constructor(private readonly root: HTMLElement, private readonly pops: HTMLElement, private readonly city: City, onPause: () => void) {
+  constructor(private readonly root: HTMLElement, private readonly pops: HTMLElement, public city: City, onPause: () => void) {
     root.append(
       el('div', { class: 'tl' }, this.score, this.chain), el('div', { class: 'tc' }, this.meter, this.banner), el('div', { class: 'tr' }, el('button', { class: 'halt', 'aria-label': 'Pause', onclick: onPause }, el('i'), el('i')), this.rival, this.troubles),
       el('div', { class: 'bl' }, this.map), el('div', { class: 'bc' }, this.hint, this.load), el('div', { class: 'br' }, this.boostBar),

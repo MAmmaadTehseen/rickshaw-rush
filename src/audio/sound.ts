@@ -1,6 +1,5 @@
 import { clamp } from '../sim/math'
 import { baraatAt } from '../sim/troubles'
-import { RAIL } from '../sim/city'
 import { trainNose } from '../sim/troubles'
 import type { GameEvent, World } from '../sim/world'
 import { Music } from './music'
@@ -62,7 +61,7 @@ export class Sound {
 
     let rail = 0, band = 0
     for (const a of w.active) {
-      if (a.kind === 'train') { const d = Math.hypot(p.x - RAIL.x, Math.max(0, Math.abs(p.z - trainNose(a, w.time)) - 40)); rail = clamp(1.1 - d / 95, 0, 1); this.bell -= dt; if (on && this.bell < 0 && d < 150) { this.bell = 0.5; this.ping(880, 0.05 * (0.4 + rail), 0.25) } }
+      if (a.kind === 'train') { const d = Math.hypot(p.x - w.city.plan.rail.x, Math.max(0, Math.abs(p.z - trainNose(w.city, a, w.time)) - 40)); rail = clamp(1.1 - d / 95, 0, 1); this.bell -= dt; if (on && this.bell < 0 && d < 150) { this.bell = 0.5; this.ping(880, 0.05 * (0.4 + rail), 0.25) } }
       if (a.kind === 'baraat') { const b = baraatAt(a, w.time); band = clamp(1 - Math.hypot(b.x - p.x, b.z - p.z) / 90, 0, 1) ** 1.4 }
     }
     set(this.rails.gain, on ? rail * 0.9 : 0, 0.2)
@@ -80,8 +79,9 @@ export class Sound {
     if (e.type === 'bump') this.puff(420, 0.18, 0.12)
     if (e.type === 'nearMiss') this.sweep(500, 1500, 0.07, 0.14)
     if (e.type === 'green') { this.ping(880, 0.07, 0.1); this.ping(880 * 2 ** (Math.min(7, e.streak) / 12), 0.07, 0.14, 0.05) }
-    if (e.type === 'hit') this.puff(1100, 0.22, 0.05)
     if (e.type === 'catch') { this.puff(500, 0.25, 0.06); [784, 988, 1175].forEach((f, i) => this.ping(f, 0.15, 0.22, 0.05 + i * 0.08)); this.cheer(0.16) }
+    if (e.type === 'hit') { this.puff(1500, 0.35, 0.05); this.ping(1320, 0.12, 0.12) }
+    if (e.type === 'field') this.ping(784, 0.12, 0.15)
     if (e.type === 'stumps') { this.puff(900, 0.3, 0.08); this.sweep(420, 180, 0.12, 0.35) }
     if (e.type === 'dance') { [523, 659, 784, 1047, 1319].forEach((f, i) => this.ping(f, 0.15, 0.4, i * 0.09)); this.cheer(0.25) }
     if (e.type === 'chainLost') this.sweep(420, 150, 0.14, 0.4)

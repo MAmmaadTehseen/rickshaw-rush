@@ -1,4 +1,5 @@
 import type { City } from '../sim/city'
+import { DAYS } from '../sim/plan'
 import { describe as describeTrouble } from '../sim/troubles'
 import type { World } from '../sim/world'
 import { RIVALS, type Rival } from '../rivals'
@@ -20,7 +21,7 @@ function countUp(e: HTMLElement, to: number) {
 
 /** The pages before, between and after runs. */
 export class Screens {
-  constructor(private readonly root: HTMLElement, private readonly city: City, private readonly map: CityMap, private readonly store: Store, private readonly on: Actions) {}
+  constructor(private readonly root: HTMLElement, public city: City, private readonly map: CityMap, private readonly store: Store, private readonly on: Actions) {}
 
   hide() { this.root.replaceChildren(); this.root.className = '' }
   private show(kind: string, ...kids: Node[]) { this.root.className = `on ${kind}`; this.root.replaceChildren(...kids); this.root.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true }) }
@@ -32,6 +33,9 @@ export class Screens {
       el('ol', {}, ...w.troubles.map((t) => { const d = describeTrouble(this.city, t); return el('li', { style: `--c:${TROUBLE_COLOUR[t.kind]}` }, el('time', {}, clock(t.at)), el('div', {}, el('b', {}, d.title), el('span', {}, ` ${d.where}`), el('small', {}, d.tip))) })))
   }
 
+  /** "Gulabi Pahiyapur before sunrise, with a mela", drawn from the plan. */
+  private quarter(w: World) { const p = w.city.plan; return `${p.name} · ${DAYS[p.day]}` }
+
   title(w: World, label: string, challenge: Challenge | null) {
     const best = this.store.now.cities[w.seed]?.score
     this.show('title', el('div', { class: 'panel intro' }, board(),
@@ -39,7 +43,7 @@ export class Screens {
       challenge?.beat ? el('p', { class: 'dare' }, 'Somebody dares you: beat ', el('b', {}, money(challenge.beat)), ' in this very city.') : null as never,
       el('button', { class: 'go', 'data-first': '', onclick: this.on.play }, 'Start the meter'),
       el('div', { class: 'row' }, el('button', { onclick: this.on.fresh }, 'Another city'), challenge || label !== 'Today’s city' ? el('button', { onclick: this.on.today }, 'Today’s city') : el('span')),
-      el('p', { class: 'fine' }, `${label}${best ? ` · your best here ${money(best)}` : ''}`), this.settings(), this.keys()), this.bulletin(w))
+      el('p', { class: 'fine' }, `${label} · ${this.quarter(w)}${best ? ` · your best here ${money(best)}` : ''}`), this.settings(), this.keys()), this.bulletin(w))
   }
 
   pause(w: World) {

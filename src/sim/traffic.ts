@@ -1,4 +1,4 @@
-import { type City, type Edge, LANE_OFFSET, type Node, RAIL } from './city'
+import { type City, type Edge, LANE_OFFSET, type Node } from './city'
 import { type Vec, approach, clamp, forwardOf, leftOf, lerp, wrap } from './math'
 import type { Rng } from './rng'
 import { STEP } from './rickshaw'
@@ -71,7 +71,7 @@ export class Traffic {
       const e = rng.pick(roads), dir = rng.chance(0.5) ? 1 : -1, kind = rng.pick(deck)
       const c: Car = { id: i, kind, spec: CARS[kind], tone: rng.next(), edge: e.id, dir, s: rng.range(10, e.length - 10), turn: null, next: null, speed: 4, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, ovx: 0, ovz: 0, yields: 0, held: 0, squeeze: 0, close: false, rest: 0 }
       this.place(c, true)
-      if (Math.hypot(c.x - clearOf.x, c.z - clearOf.z) < 24 || Math.abs(c.x - RAIL.x) < 9 || this.cars.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 9)) continue
+      if (Math.hypot(c.x - clearOf.x, c.z - clearOf.z) < 24 || Math.abs(c.x - city.plan.rail.x) < 9 || this.cars.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 9)) continue
       this.cars.push(c); i++
     }
   }
@@ -124,7 +124,7 @@ export class Traffic {
         if (left > -0.5 && this.mustWait(c, e, endNode, rules, left)) { const r = left - c.spec.long - 0.4; if (r < room) { room = r; others = false } }
       }
       if (e.crossing && rules.gatesDown(city.nodes[e.a].z)) {
-        const at = (RAIL.x - city.nodes[e.a].x), toLine = (c.dir > 0 ? at : e.length - at) - 8 - c.s - c.spec.long
+        const at = (city.plan.rail.x - city.nodes[e.a].x), toLine = (c.dir > 0 ? at : e.length - at) - 8 - c.s - c.spec.long
         if (toLine > -3 && toLine < room) { room = toLine; others = false }
       }
     }
@@ -187,6 +187,8 @@ export class Traffic {
   private choose(c: Car, e: Edge, n: Node, rules: Rules): { edge: number; dir: 1 | -1 } {
     const all = n.edges.map((id) => this.city.edges[id]).filter((o) => o.kind === 'road' && o !== e)
     const open = all.filter((o) => !rules.shut(o)), go = (o: Edge) => ({ edge: o.id, dir: (o.a === n.id ? 1 : -1) as 1 | -1 })
+    // Caught between a crowd and a corner: on ahead of the crowd, not back and forth.
+    if (!open.length && all.length && rules.shut(e)) return go(all.find((o) => o.axis === e.axis) ?? all[0])
     if (!open.length) return { edge: e.id, dir: c.dir > 0 ? -1 : 1 }
     // Mostly straight on.
     const straight = open.find((o) => o.axis === e.axis)

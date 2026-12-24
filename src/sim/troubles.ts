@@ -1,4 +1,4 @@
-import { type City, type Edge, RAIL, SECTORS, XS, ZS } from './city'
+import type { City, Edge } from './city'
 import { type Box, type Vec, box, clamp } from './math'
 import type { Rng } from './rng'
 
@@ -30,9 +30,9 @@ export function planTroubles(city: City, rng: Rng, length: number): Trouble[] {
     const at = 9 + i * gap + rng.range(-3, 5), until = at + LENGTHS[kind]
     if (kind === 'powercut') {
       const before = plan.flatMap((t) => (t.kind === 'powercut' ? [t.sector] : []))
-      plan.push({ kind, at, until, sector: rng.pick(SECTORS.map((_, s) => s).filter((s) => !before.includes(s))) })
+      plan.push({ kind, at, until, sector: rng.pick(city.plan.sectors.map((_, s) => s).filter((s) => !before.includes(s))) })
     } else if (kind === 'rain') plan.push({ kind, at, until })
-    else if (kind === 'train') plan.push({ kind, at, until: at + TRAIN.bells + (ZS[5] - ZS[0] + 60 + TRAIN.length) / TRAIN.speed, dir: rng.chance(0.5) ? 1 : -1 })
+    else if (kind === 'train') plan.push({ kind, at, until: at + TRAIN.bells + (city.plan.zs[5] - city.plan.zs[0] + 60 + TRAIN.length) / TRAIN.speed, dir: rng.chance(0.5) ? 1 : -1 })
     else if (kind === 'baraat') plan.push({ kind, at, until, ...procession(city, rng) })
     else {
       const taken = new Set(plan.flatMap((t) => (t.kind === 'baraat' ? t.edges : t.kind === 'cricket' ? [t.edge] : [])))
@@ -44,14 +44,11 @@ export function planTroubles(city: City, rng: Rng, length: number): Trouble[] {
 }
 
 /** Not along the edge of the map: trouble there is trouble for nobody. */
-const inner = (city: City, e: Edge) => { const a = city.nodes[e.a]; return e.axis === 'h' ? a.z !== ZS[0] && a.z !== ZS[5] : a.x !== XS[0] && a.x !== XS[6] }
+const inner = (city: City, e: Edge) => { const a = city.nodes[e.a]; return e.axis === 'h' ? a.z !== city.plan.zs[0] && a.z !== city.plan.zs[5] : a.x !== city.plan.xs[0] && a.x !== city.plan.xs[6] }
 
 function procession(city: City, rng: Rng) {
   // A straight piece of street long enough for the walk, away from the railway.
-  const lines: { axis: 'h' | 'v'; line: number; from: number; to: number }[] = []
-  for (const r of [1, 2, 3]) lines.push({ axis: 'h', line: ZS[r], from: XS[0] + 14, to: XS[4] - 14 })
-  for (const c of [1, 3, 5]) lines.push({ axis: 'v', line: XS[c], from: ZS[1] + 12, to: ZS[4] - 12 })
-  const l = rng.pick(lines), walk = 74, start = rng.range(l.from, l.to - walk), turned = rng.chance(0.5)
+  const { from: first, to: last, ...l } = rng.pick(city.avenues()), walk = 74, start = rng.range(first + 14, last - 14 - walk), turned = rng.chance(0.5)
   const [from, to] = turned ? [start + walk, start] : [start, start + walk]
   const edges = city.edges.filter((e) => {
     const a = city.nodes[e.a]
@@ -64,10 +61,10 @@ function procession(city: City, rng: Rng) {
 
 /** A few words for the bulletin and the map. */
 export function describe(city: City, t: Trouble): { title: string; where: string; tip: string } {
-  if (t.kind === 'powercut') return { title: 'Power cut', where: SECTORS[t.sector], tip: 'Signals are dead. Drops in the dark pay double.' }
+  if (t.kind === 'powercut') return { title: 'Power cut', where: city.plan.sectors[t.sector], tip: 'Signals are dead. Drops in the dark pay double.' }
   if (t.kind === 'rain') return { title: 'Cloudburst', where: 'the whole city', tip: 'Slippery. Rain fares pay half as much again.' }
   if (t.kind === 'train') return { title: 'Train coming', where: 'all level crossings', tip: 'Gates shut. Express parcels at the station after.' }
-  if (t.kind === 'cricket') return { title: 'Street cricket', where: city.edges[t.edge].name, tip: 'No cars there. Catch the ball for a bonus.' }
+  if (t.kind === 'cricket') return { title: 'Street cricket', where: city.edges[t.edge].name, tip: 'No cars. Catch the ball in its ring: 150 times your chain.' }
   return { title: 'Wedding procession', where: city.edges[t.edges[0]].name, tip: 'Road blocked. Slow down beside it to join the dance.' }
 }
 
@@ -87,17 +84,17 @@ export function inBaraat(t: Extract<Trouble, { kind: 'baraat' }>, time: number, 
 
 type Train = Extract<Trouble, { kind: 'train' }>
 /** Where the nose of the train is along the line. */
-export function trainNose(t: Train, time: number) {
+export function trainNose(city: City, t: Train, time: number) {
   const gone = (time - t.at - TRAIN.bells) * TRAIN.speed
-  return t.dir > 0 ? ZS[0] - 30 + gone : ZS[5] + 30 - gone
+  return t.dir > 0 ? city.plan.zs[0] - 30 + gone : city.plan.zs[5] + 30 - gone
 }
-export function trainBox(t: Train, time: number): Box {
-  const nose = trainNose(t, time), tail = nose - t.dir * TRAIN.length
-  return box(RAIL.x - TRAIN.half, Math.min(nose, tail), RAIL.x + TRAIN.half, Math.max(nose, tail))
+export function trainBox(city: City, t: Train, time: number): Box {
+  const { x } = city.plan.rail, nose = trainNose(city, t, time), tail = nose - t.dir * TRAIN.length
+  return box(x - TRAIN.half, Math.min(nose, tail), x + TRAIN.half, Math.max(nose, tail))
 }
 /** Level crossing gates: up, bells ringing with the gates on their way down, or shut. */
-export function gateAt(t: Train, time: number, z: number): 'up' | 'bells' | 'shut' {
-  const toCome = ((z - trainNose(t, time)) * t.dir - 7) / TRAIN.speed, past = ((trainNose(t, time) - t.dir * TRAIN.length - z) * t.dir - 7) / TRAIN.speed
+export function gateAt(city: City, t: Train, time: number, z: number): 'up' | 'bells' | 'shut' {
+  const toCome = ((z - trainNose(city, t, time)) * t.dir - 7) / TRAIN.speed, past = ((trainNose(city, t, time) - t.dir * TRAIN.length - z) * t.dir - 7) / TRAIN.speed
   if (past > 0.3 || toCome > TRAIN.bells + TRAIN.shut) return 'up'
   return toCome > TRAIN.shut ? 'bells' : 'shut'
 }

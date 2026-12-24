@@ -6,7 +6,7 @@ import { type Controls, STEP, idle, steerTowards } from './rickshaw'
 import { Rng } from './rng'
 import { BARAAT, baraatAt, inBaraat } from './troubles'
 import { TUNING as T } from './tuning'
-import type { World } from './world'
+import type { Ball, World } from './world'
 
 /** How well a bot drives. Bots press the same controls as a player and see nothing a player could not. */
 export interface Skill {
@@ -20,13 +20,15 @@ export interface Skill {
   boosts: boolean
   /** Uses the troubles: goes for dark drops, weddings, catches, and round blocked streets. */
   streetwise: boolean
+  /** How many of the balls it goes for, 0 to 1. */
+  catches: number
   /** Parcels it likes to carry at once. */
   room: number
 }
 export const SKILLS = {
-  learner: { name: 'Nayi Learner', pace: 10.5, bend: 4.6, think: 1.6, wobble: 0.5, boosts: false, streetwise: false, room: 1 },
-  regular: { name: 'Pakka Regular', pace: 14, bend: 7, think: 0.9, wobble: 0.22, boosts: true, streetwise: false, room: 2 },
-  ustad: { name: 'Bulbul Ustad', pace: 17, bend: 9.5, think: 0.45, wobble: 0.08, boosts: true, streetwise: true, room: 3 },
+  learner: { name: 'Nayi Learner', pace: 10.5, bend: 4.6, think: 1.6, wobble: 0.5, boosts: false, streetwise: false, catches: 0, room: 1 },
+  regular: { name: 'Pakka Regular', pace: 14, bend: 7, think: 0.9, wobble: 0.22, boosts: true, streetwise: false, catches: 0.5, room: 2 },
+  ustad: { name: 'Bulbul Ustad', pace: 17, bend: 9.5, think: 0.45, wobble: 0.08, boosts: true, streetwise: true, catches: 1, room: 3 },
 } satisfies Record<string, Skill>
 
 type Task = { kind: 'pick'; offer: Offer } | { kind: 'drop'; parcel: Parcel }
@@ -42,6 +44,8 @@ export class Bot {
   private slow = 0
   private back = 0
   private sway = 0
+  private seen: Ball | null = null
+  private goes = false
 
   constructor(readonly skill: Skill, seed: string) { this.rng = new Rng(`${seed} ${skill.name}`) }
 
@@ -61,12 +65,12 @@ export class Bot {
     const reach = 4.5 + Math.abs(p.speed) * 0.45, near = this.aim(w, reach), far = this.aim(w, 7 + p.speed * p.speed * 0.045)
     this.sway = approach(this.sway, this.rng.range(-1, 1) * s.wobble, STEP * 2)
     const block = this.avoid(w)
-    const ball = s.streetwise ? this.ball(w) : null
-    c.steer = clamp(steerTowards((ball ?? near.turn) + block.turn, reach, p.speed) + this.sway, -1, 1)
+    const ball = this.ball(w)
+    c.steer = clamp(steerTowards((ball?.turn ?? near.turn) + block.turn, reach, p.speed) + this.sway, -1, 1)
     const sharp = clamp(Math.max(Math.abs(near.turn), Math.abs(far.turn)) / 0.9, 0, 1)
     let want = lerp(s.pace, s.bend, sharp)
     if (Math.abs(near.turn) > 1.3) want = 4
-    want = Math.min(want, block.speed)
+    want = Math.min(want, block.speed, ball?.speed ?? Infinity)
     if (s.streetwise && this.dance(w)) want = 3
     c.gas = p.speed < want ? 1 : 0
     c.brake = p.speed > want + 1.5 ? 1 : 0
@@ -75,12 +79,16 @@ export class Bot {
     return c
   }
 
-  /** A ball in the air that comes down close to the way ahead: how far to turn for it. */
-  private ball(w: World): number | null {
+  /** A ball in the air that comes down close to the way ahead: how far to turn for it, and how fast to go. */
+  private ball(w: World): { turn: number; speed: number } | null {
     const b = w.ball, p = w.player
     if (!b || b.done || w.time < b.at || w.time > b.lands + 1.2) return null
+    if (b !== this.seen) { this.seen = b; this.goes = this.rng.chance(this.skill.catches) }
+    if (!this.goes) return null
     const to = w.time < b.lands ? { x: b.x1, z: b.z1 } : w.ballAt(b), turn = wrap(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw)
-    return dist(to, p) < 32 && Math.abs(turn) < 0.5 ? turn : null
+    const d = dist(to, p)
+    // Not there before the ball is.
+    return d < 45 && (Math.abs(turn) < 0.6 || d < 2) ? { turn: d < 2 ? 0 : turn, speed: w.time < b.lands ? Math.max(2, d / Math.max(0.15, b.lands - w.time)) : 8 } : null
   }
 
   /** Is it worth stopping at the wedding for a moment? Only with a chain that the dance would save. */
@@ -141,6 +149,7 @@ export class Bot {
   /** Steers round others and slows down for what cannot be passed. */
   private avoid(w: World): { turn: number; speed: number } {
     const p = w.player, f = forwardOf(p.yaw), l = leftOf(p.yaw), reach = 7 + Math.max(0, p.speed) * 0.75
+    const rail = w.city.plan.rail.x
     let turn = 0, speed = Infinity, nearest = reach
     for (const o of w.traffic.cars) {
       const dx = o.x - p.x, dz = o.z - p.z, ahead = dx * f.x + dz * f.z, across = dx * l.x + dz * l.z, wide = o.spec.wide + 1.5
@@ -153,9 +162,9 @@ export class Bot {
     }
     for (const t of w.active) {
       if (t.kind === 'baraat') { const b = baraatAt(t, w.time); if (dist(b, p) < BARAAT.long + 8) speed = Math.min(speed, 7) }
-      if (t.kind === 'train' && Math.abs(p.x - 98) < 22 && Math.abs(p.x - 98) > 5 && Math.sign(98 - p.x) === Math.sign(f.x) && Math.abs(f.x) > 0.6) {
+      if (t.kind === 'train' && Math.abs(p.x - rail) < 22 && Math.abs(p.x - rail) > 5 && Math.sign(rail - p.x) === Math.sign(f.x) && Math.abs(f.x) > 0.6) {
         const r = w.city.nearest(p).edge
-        if (r.crossing && w.gate(w.city.nodes[r.a].z) !== 'up') speed = Math.min(speed, Math.max(0, (Math.abs(p.x - 98) - 8) * 1.2))
+        if (r.crossing && w.gate(w.city.nodes[r.a].z) !== 'up') speed = Math.min(speed, Math.max(0, (Math.abs(p.x - rail) - 8) * 1.2))
       }
     }
     return { turn, speed }

@@ -1,4 +1,4 @@
-import { CANAL, type City, RAIL, XS, ZS, sectorOf } from '../sim/city'
+import type { City } from '../sim/city'
 import type { Pose, Vec } from '../sim/math'
 import { type Trouble, baraatAt, trainBox } from '../sim/troubles'
 import type { World } from '../sim/world'
@@ -10,24 +10,30 @@ export const TROUBLE_COLOUR: Record<Trouble['kind'], string> = { powercut: '#7b6
 export class CityMap {
   private readonly plan = document.createElement('canvas')
 
-  constructor(private readonly city: City) {
-    const b = city.bounds, c = this.plan; c.width = (b.x1 - b.x0) * SCALE; c.height = (b.z1 - b.z0) * SCALE
+  constructor(private city: City) { this.draw(city) }
+
+  /** Another city. */
+  draw(city: City) {
+    this.city = city
+    const { xs, zs, canal, rail, ground } = city.plan, b = city.bounds, c = this.plan; c.width = (b.x1 - b.x0) * SCALE; c.height = (b.z1 - b.z0) * SCALE
     const g = c.getContext('2d')!; g.scale(SCALE, SCALE); g.translate(-b.x0, -b.z0)
-    g.fillStyle = '#3a2c49'; g.fillRect(b.x0, b.z0, 500, 500)
-    g.fillStyle = '#4c5a44'; g.fillRect(XS[0], CANAL.z1, XS[6] - XS[0], ZS[3] - CANAL.z1); g.fillRect(XS[2], ZS[3], XS[3] - XS[2], ZS[5] - ZS[3])
-    g.fillStyle = '#2f7f8f'; g.fillRect(b.x0, CANAL.z0, 500, CANAL.z1 - CANAL.z0)
-    g.strokeStyle = '#8f7fa3'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(RAIL.x, b.z0); g.lineTo(RAIL.x, b.z1); g.stroke(); g.setLineDash([])
+    g.fillStyle = '#3a2c49'; g.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0)
+    g.fillStyle = '#4c5a44'; g.fillRect(xs[0], canal.garden > 0 ? canal.z1 : zs[canal.row], xs[6] - xs[0], 28); g.fillRect(xs[ground.col], zs[ground.row], xs[ground.col + 1] - xs[ground.col], zs[ground.row + 2] - zs[ground.row])
+    for (const s of city.stands) { g.fillStyle = s.kind === 'pond' ? '#2f7f8f' : '#d98f6a'; g.fillRect(s.box.x0, s.box.z0, s.box.x1 - s.box.x0, s.box.z1 - s.box.z0) }
+    g.fillStyle = '#2f7f8f'; g.fillRect(b.x0, canal.z0, b.x1 - b.x0, canal.z1 - canal.z0)
+    g.strokeStyle = '#8f7fa3'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(rail.x, b.z0); g.lineTo(rail.x, b.z1); g.stroke(); g.setLineDash([])
     g.lineCap = 'round'
     for (const kind of ['lane', 'road'] as const) for (const e of city.edges) if (e.kind === kind) { const [p, q] = [city.nodes[e.a], city.nodes[e.b]]; g.strokeStyle = kind === 'road' ? '#f3e3c4' : '#b59a86'; g.lineWidth = kind === 'road' ? 9 : 4; g.beginPath(); g.moveTo(p.x, p.z); g.lineTo(q.x, q.z); g.stroke() }
   }
 
   private troubles(g: CanvasRenderingContext2D, list: Trouble[], time: number) {
+    const { xs, canal } = this.city.plan, all = this.city.bounds, bank = (canal.z0 + canal.z1) / 2
     for (const t of list) {
       g.fillStyle = g.strokeStyle = TROUBLE_COLOUR[t.kind]
-      if (t.kind === 'powercut') { g.globalAlpha = 0.5; const x = [XS[0] - 28, XS[2], XS[4], XS[6] + 28], i = t.sector % 3, south = t.sector > 2; g.fillStyle = '#1a1238'; g.fillRect(x[i], south ? -13 : ZS[0] - 28, x[i + 1] - x[i], south ? 177 : 173); g.globalAlpha = 1 }
+      if (t.kind === 'powercut') { g.globalAlpha = 0.5; const x = [all.x0, xs[2], xs[4], all.x1], i = t.sector % 3, south = t.sector > 2; g.fillStyle = '#1a1238'; g.fillRect(x[i], south ? bank : all.z0, x[i + 1] - x[i], south ? all.z1 - bank : bank - all.z0); g.globalAlpha = 1 }
       if (t.kind === 'baraat') { const c = baraatAt(t, time); g.lineWidth = 11; g.globalAlpha = 0.45; g.beginPath(); if (t.axis === 'h') { g.moveTo(c.x, t.line); g.lineTo(t.to, t.line) } else { g.moveTo(t.line, c.z); g.lineTo(t.line, t.to) } g.stroke(); g.globalAlpha = 1; g.beginPath(); g.arc(c.x, c.z, 9, 0, 7); g.fill() }
       if (t.kind === 'cricket') { const e = this.city.edges[t.edge], p = this.city.at(e, 12), q = this.city.at(e, e.length - 12); g.lineWidth = 9; g.beginPath(); g.moveTo(p.x, p.z); g.lineTo(q.x, q.z); g.stroke() }
-      if (t.kind === 'train') { const b = trainBox(t, time); g.fillRect(RAIL.x - 4, b.z0, 8, b.z1 - b.z0) }
+      if (t.kind === 'train') { const b = trainBox(this.city, t, time); g.fillRect(this.city.plan.rail.x - 4, b.z0, 8, b.z1 - b.z0) }
     }
   }
 
@@ -63,9 +69,9 @@ export class CityMap {
 }
 
 function troubleSpot(city: City, t: Trouble, i: number): Vec {
-  if (t.kind === 'powercut') { const all = city.places.filter((p) => sectorOf(p.x, p.z) === t.sector); return { x: all.reduce((a, p) => a + p.x, 0) / all.length, z: all.reduce((a, p) => a + p.z, 0) / all.length } }
+  if (t.kind === 'powercut') { const all = city.places.filter((p) => p.sector === t.sector); return { x: all.reduce((a, p) => a + p.x, 0) / all.length, z: all.reduce((a, p) => a + p.z, 0) / all.length } }
   if (t.kind === 'baraat') return baraatAt(t, t.at)
   if (t.kind === 'cricket') { const e = city.edges[t.edge]; return city.at(e, e.length / 2) }
-  if (t.kind === 'train') return { x: RAIL.x, z: -130 + i * 30 }
-  return { x: XS[0] - 10, z: ZS[5] }
+  if (t.kind === 'train') return { x: city.plan.rail.x, z: city.bounds.z0 + 46 + i * 30 }
+  return { x: city.bounds.x0 + 18, z: city.bounds.z1 - 18 }
 }

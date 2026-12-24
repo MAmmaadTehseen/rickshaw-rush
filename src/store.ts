@@ -9,7 +9,8 @@ interface Kept {
   /** Best drive in each of the last few cities. */
   cities: Record<string, Track>
 }
-const KEY = 'rickshaw-rush', CITIES = 6
+/** The number goes up when old drives no longer fit the streets. */
+const KEY = 'rickshaw-rush-2', CITIES = 6
 
 export class Store {
   readonly now: Kept = { volume: 0.7, music: 0.6, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ghost: true, learnt: [], best: 0, runs: 0, cities: {} }

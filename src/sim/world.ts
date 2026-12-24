@@ -1,4 +1,4 @@
-import { type City, type Edge, LANE_OFFSET, type Node, RAIL, ROAD_HALF, ZS, sectorOf } from './city'
+import { type City, type Edge, LANE_OFFSET, type Node, ROAD_HALF } from './city'
 import { type Goal, Jobs, type Offer, type Parcel } from './jobs'
 import { type Box, type Vec, box, clamp, dist, forwardOf, leftOf } from './math'
 import { type Route, type Toll, findRoute } from './nav'
@@ -21,7 +21,8 @@ export type GameEvent =
   | { type: 'nearMiss'; pay: number; x: number; z: number }
   | { type: 'green'; streak: number }
   | { type: 'hit'; /** The ball leaves the bat. */ ball: Ball }
-  | { type: 'catch'; pay: number; x: number; z: number }
+  | { type: 'catch'; pay: number; /** Catches until the side is all out. */ left: number; x: number; z: number }
+  | { type: 'field'; pay: number; x: number; z: number }
   | { type: 'stumps'; x: number; z: number }
   | { type: 'dance'; pay: number }
   | { type: 'trouble'; trouble: Trouble; on: boolean }
@@ -66,6 +67,9 @@ export class World {
   private fullSaid = 0
   private crashed = 0
   private bumped = 0
+  /** Seconds until the next ball, and wickets taken in this game. */
+  private wait = 0
+  private outs = 0
 
   constructor(readonly city: City, readonly seed: string) {
     const root = new Rng(seed)
@@ -94,10 +98,10 @@ export class World {
   get raining() { return this.is('rain') }
 
   /** Is the electricity off here? */
-  dark(p: Vec) { const s = sectorOf(p.x, p.z); return this.active.some((t) => t.kind === 'powercut' && t.sector === s) }
+  dark(p: Vec) { const s = this.city.sectorOf(p.x, p.z); return this.active.some((t) => t.kind === 'powercut' && t.sector === s) }
   light(n: Node) { return this.rules.green(n) }
   gate(z: number): 'up' | 'bells' | 'shut' {
-    for (const t of this.on) if (t.kind === 'train') return gateAt(t, this.time, z)
+    for (const t of this.on) if (t.kind === 'train') return gateAt(this.city, t, this.time, z)
     return 'up'
   }
 
@@ -119,7 +123,7 @@ export class World {
   }
 
   /** Streets to stay out of cost more; a rickshaw may still use them. */
-  readonly toll: Toll = (e) => (this.shutByCrowd(e) ? 2.6 : e.crossing && this.gate(this.city.nodes[e.a].z) !== 'up' ? 3 : e.kind === 'lane' ? 1.08 : 1)
+  readonly toll: Toll = (e) => (this.game(e) ? 0.8 : this.shutByCrowd(e) ? 2.6 : e.crossing && this.gate(this.city.nodes[e.a].z) !== 'up' ? 3 : e.kind === 'lane' ? 1.08 : 1)
   routeTo(g: Goal): Route { return findRoute(this.city, this.player, this.goal(g), this.toll, Math.abs(this.player.speed) > 3 ? this.player.yaw : undefined) }
 
   step(c: Controls) {
@@ -158,7 +162,7 @@ export class World {
       if (!now && was) { this.on.delete(t); this.emit({ type: 'trouble', trouble: t, on: false }); if (t.kind === 'train') this.expressIn() }
     }
     for (const t of this.on) { if (t.kind === 'cricket') this.cricket(t); if (t.kind === 'baraat') this.dance(t) }
-    if (!this.is('cricket')) this.ball = null
+    if (!this.is('cricket')) { this.ball = null; this.outs = 0; this.wait = 1.5 }
     if (!this.is('baraat')) this.dancing = 0
   }
 
@@ -181,6 +185,8 @@ export class World {
     for (let i = 0; i < 2; i++) this.jobs.add('express', s.id, (d) => d > 90 && d < 240, { good: 'express parcel', until: this.time + EXPRESS })
   }
 
+  /** Is there a game of cricket in this street? No cars, and a ball to catch: worth a small detour. */
+  private game(e: Edge) { for (const t of this.on) if (t.kind === 'cricket' && t.edge === e.id) return true; return false }
   private shutByCrowd(e: Edge) {
     for (const t of this.on) {
       if (t.kind === 'cricket' && t.edge === e.id) return true
@@ -202,15 +208,15 @@ export class World {
   }
 
   private move(c: Controls) {
-    const p = this.player, solids: Box[] = []
+    const p = this.player, solids: Box[] = [], { rail, zs } = this.city.plan
     let limit = Infinity
     for (const t of this.on) {
       // Guests make way, but only for somebody who is gentle about it.
       if (t.kind === 'baraat' && inBaraat(t, this.time, p)) limit = Math.min(limit, 3.2)
       if (t.kind === 'train') {
-        solids.push(trainBox(t, this.time))
+        solids.push(trainBox(this.city, t, this.time))
         // Nobody is ever locked in on the rails.
-        if (p.x < RAIL.x0 - 0.5 || p.x > RAIL.x1 + 0.5) for (const r of RAIL.rows) if (gateAt(t, this.time, ZS[r]) === 'shut') solids.push(box(RAIL.x0 - 0.2, ZS[r] - ROAD_HALF, RAIL.x1 + 0.2, ZS[r] + ROAD_HALF))
+        if (p.x < rail.x0 - 0.5 || p.x > rail.x1 + 0.5) for (const r of rail.rows) if (gateAt(this.city, t, this.time, zs[r]) === 'shut') solids.push(box(rail.x0 - 0.2, zs[r] - ROAD_HALF, rail.x1 + 0.2, zs[r] + ROAD_HALF))
       }
     }
     const x = p.x, z = p.z
@@ -311,19 +317,30 @@ export class World {
 
   private cricket(t: Cricket) {
     const p = this.player, m = this.pitch(t), along = (a: number, b: number): Vec => (m.axis === 'h' ? { x: m.x + a, z: m.z + b } : { x: m.x + b, z: m.z + a })
-    const b = this.ball
     if (!this.stumpsDown.has(t) && dist(p, along(-PITCH, 0)) < 1.3) { this.stumpsDown.add(t); this.meter = Math.max(0, this.meter - 0.2); this.emit({ type: 'stumps', x: p.x, z: p.z }) }
-    if (!b || this.time > b.lands + 2.6) {
-      const far = this.rng.range(4, this.city.edges[t.edge].length / 2 + 4), at = this.time + (b ? 1.6 : 2.5), from = along(-PITCH + 1, 0), to = along(far, this.rng.range(-4.5, 4.5))
-      this.ball = { at, lands: at + 1.7, x0: from.x, z0: from.z, x1: to.x, z1: to.z, done: false }
-      return
-    }
-    if (this.time >= b.at && this.time - STEP < b.at) this.emit({ type: 'hit', ball: b })
-    if (b.done || this.time < b.lands - 0.3 || this.time > b.lands + 1.8) return
-    if (dist(p, this.ballAt(b)) < 2.5) {
-      b.done = true; this.stats.catches++; p.boost = Math.min(1, p.boost + 0.25); this.hold(T.catch.meter)
-      this.emit({ type: 'catch', pay: this.earn(T.catch.pay * this.chain), x: p.x, z: p.z })
-    }
+    const b = this.ball
+    if (!b || this.time > b.lands + 1.9 || (b.done && this.time > b.lands + 0.6)) return this.bowl(t, along)
+    if (b.done || this.time < b.lands - 0.35 || this.time > b.lands + 1.8 || dist(p, this.ballAt(b)) > T.catch.reach) return
+    // In the air it is a catch; off the ground it is only fielding.
+    const clean = this.time < b.lands + 0.2
+    b.done = true; p.boost = Math.min(1, p.boost + (clean ? 0.35 : 0.1))
+    if (!clean) return this.emit({ type: 'field', pay: this.earn(T.catch.field * this.chain), x: p.x, z: p.z })
+    this.stats.catches++; this.outs++; this.hold(T.catch.meter)
+    this.emit({ type: 'catch', pay: this.earn(T.catch.pay * this.chain), left: T.catch.wickets - this.outs, x: p.x, z: p.z })
+    // All out: the street is free again.
+    if (this.outs >= T.catch.wickets) t.until = Math.min(t.until, this.time + 1)
+  }
+
+  /** The next stroke. The batter waits for somebody to come along, and hits to where they can just reach it. */
+  private bowl(t: Cricket, along: (a: number, b: number) => Vec) {
+    const p = this.player, m = this.pitch(t), h = m.axis === 'h', a = h ? p.x - m.x : p.z - m.z, across = h ? p.z - m.z : p.x - m.x, pace = h ? p.vx : p.vz
+    const half = this.city.edges[t.edge].length / 2, here = Math.abs(across) < 9 && Math.abs(a) < half + 12 && (Math.abs(a) < half - 8 || a * pace < 0)
+    this.wait = Math.max(0, this.wait - STEP)
+    if (this.wait > 0 || t.until - this.time < T.catch.flight + 1 || !here) return
+    const far = clamp(a + (Math.abs(pace) < 6 ? 6 * Math.sign(pace || -a || 1) : pace) * T.catch.flight, -half + 4, half - 4), aside = this.rng.range(3, 4.6) * (this.rng.chance(0.5) ? 1 : -1)
+    const to = along(far, Math.abs(across + aside) < 6 ? across + aside : clamp(across - aside, -6, 6)), from = along(-PITCH + 1, 0)
+    this.ball = { at: this.time, lands: this.time + T.catch.flight, x0: from.x, z0: from.z, x1: to.x, z1: to.z, done: false }; this.wait = 0.9
+    this.emit({ type: 'hit', ball: this.ball })
   }
   /** The ball on the ground plan; it rolls on a little after it lands. */
   ballAt(b: Ball): Vec {

@@ -214,7 +214,7 @@ export class Game {
     this.phase = 'done'; this.input.driving = false
     const w = this.world, before = this.store.finish(w.seed, { score: w.score, points: this.track.points }), dare = this.challenge?.seed === w.seed ? this.challenge : null
     // The city stays in sight for a moment before the page comes up.
-    setTimeout(() => { if (this.phase !== 'done' || this.world !== w) return; this.hud.visible = false; this.screens.results(w, before, this.rivals.all, dare, () => this.share()) }, 900)
+    setTimeout(() => { if (this.phase !== 'done' || this.world !== w) return; this.hud.visible = false; this.screens.results(w, before, this.rivals.all, dare, () => this.share(), this.input.device === 'keys') }, 900)
   }
 
   private async share() {

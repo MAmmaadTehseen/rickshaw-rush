@@ -19,7 +19,7 @@ export function carGeometry(kind: CarKind): THREE.BufferGeometry {
     for (let i = 0; i < 9; i++) for (const s of [-1, 1]) m.block(s * 1.21, 0.95, -3.4 + i * 0.85, 0.03, 0.4, 0.4, ['#f2b632', '#1f8a80', '#d8433f'][i % 3])
     for (let i = 0; i < 6; i++) m.block((i % 2 ? 0.45 : -0.45), 2.8, -3 + i * 1.05, 0.8, 0.5, 0.8, ['#7d5a3e', '#3f78c9', '#e8455a'][i % 3]); lamps(0.9, 0.8, 3.93, -3.93, 0.4); wheels(1.1, 0.46, [2.5, -2.4])
   } else if (kind === 'rickshaw') {
-    trike(m, W, '#23303a')
+    trike(m, W, '#3b6b5c')
   } else if (kind === 'bike') {
     m.wheel(0, 0.32, 0.68, 0.32, 0.1); m.wheel(0, 0.32, -0.66, 0.32, 0.12); m.block(0, 0.62, 0, 0.24, 0.3, 1, W); m.block(0, 0.82, -0.3, 0.3, 0.12, 0.75, dark); m.block(0, 1.02, 0.55, 0.62, 0.06, 0.06, dark)
     m.block(0, 0.8, 0.78, 0.2, 0.2, 0.1, lamp, 2); m.block(0, 0.7, -0.78, 0.2, 0.1, 0.06, tail, 2)

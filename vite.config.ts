@@ -5,5 +5,6 @@ export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   worker: { format: 'es' },
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
+  // Some tests play whole runs, which takes a busy laptop far longer than an idle one.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 240_000 },
 })

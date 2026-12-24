@@ -1,4 +1,6 @@
 export interface Vec { x: number; z: number }
+/** A place and the way something there is facing. */
+export interface Pose extends Vec { yaw: number }
 
 export const TAU = Math.PI * 2
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))

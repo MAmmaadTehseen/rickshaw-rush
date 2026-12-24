@@ -98,7 +98,7 @@ The three drivers in `src/sim/bot.ts` (learner, regular, ustad) were used to tun
 - **Empty streets.** With 36 vehicles there were one or two near misses in a run. There are now 64.
 - **A full rack was not worth it.** An extra parcel paid 25% more, and the best bot carried one at a time in the run that was traced. It now pays 50% more for each.
 - **The chain timer** was set by trying 27, 24 and 26 seconds and comparing how far each kind of driver got.
-- **Nobody caught the ball.** It flew at random, and the best bot caught one in five runs. The batter now hits to where the player can just reach it, and an order of cold drinks leads into that street.
+- **The ball was almost never caught.** It flew at random, and the best bot caught one in five runs. The batter now hits to where the player can just reach it, and an order of cold drinks leads into that street.
 
 `npm run bots -- 40`, with the numbers as they are now:
 

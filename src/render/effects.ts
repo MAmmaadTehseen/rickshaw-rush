@@ -102,9 +102,16 @@ class Beacon {
     const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z), k = Math.max(3.4, d * 0.1)
     // Far offers are on the map; their tags would only crowd the top of the picture.
     this.tag.visible = strong || d < 105
-    this.tag.scale.set(k, k * 0.47, 1); this.tag.position.y = 5 + k * 0.2 + Math.sin(time * 3) * 0.15
+    this.tag.scale.set(k, k * 0.47, 1); this.tag.position.set(0, 5 + k * 0.2 + Math.sin(time * 3) * 0.15, 0)
+    if (strong && this.tag.visible) this.keepIn(camera)
     this.pillar.scale.set(1, strong ? 1.5 : 0.8, 1); this.light.opacity = (strong ? 0.62 : 0.36) * THREE.MathUtils.clamp((d - 14) / 22, 0.12, 1)
     const s = 1 + Math.sin(time * 5) * 0.04; this.ring.scale.set(s, 1, s)
+  }
+  /** The tag of the goal stays below the top edge of the picture. */
+  private keepIn(camera: THREE.Camera) {
+    at.copy(this.tag.position).add(this.root.position).project(camera)
+    if (at.z > 1 || Math.abs(at.x) > 1 || at.y < 0.74 || at.y > 1.4) return
+    at.y = 0.74; this.tag.position.copy(at.unproject(camera).sub(this.root.position))
   }
   hide() { this.root.visible = false }
 }

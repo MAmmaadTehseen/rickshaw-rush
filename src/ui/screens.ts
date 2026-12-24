@@ -2,6 +2,7 @@ import type { City } from '../sim/city'
 import { DAYS } from '../sim/plan'
 import { describe as describeTrouble } from '../sim/troubles'
 import type { World } from '../sim/world'
+import type { Device } from '../input/input'
 import { RIVALS, type Rival } from '../rivals'
 import type { Store } from '../store'
 import { clock, el, money } from './dom'
@@ -36,14 +37,35 @@ export class Screens {
   /** "Gulabi Pahiyapur before sunrise, with a mela", drawn from the plan. */
   private quarter(w: World) { const p = w.city.plan; return `${p.name} · ${DAYS[p.day]}` }
 
-  title(w: World, label: string, challenge: Challenge | null) {
+  title(w: World, label: string, challenge: Challenge | null, device: Device) {
     const best = this.store.now.cities[w.seed]?.score
     this.show('title', el('div', { class: 'panel intro' }, board(),
-      el('p', { class: 'lead' }, 'Three minutes on the meter, room for three parcels on the roof, and a city that will not sit still.'),
+      el('p', { class: 'lead' }, 'Pick parcels up, follow the arrows, drop them off. Every delivery in a row pays more, and the meter runs for three minutes.'),
       challenge?.beat ? el('p', { class: 'dare' }, 'Somebody dares you: beat ', el('b', {}, money(challenge.beat)), ' in this very city.') : null as never,
       el('button', { class: 'go', 'data-first': '', onclick: this.on.play }, 'Start the meter'),
+      el('p', { class: 'fine how' }, ...this.how(device)),
       el('div', { class: 'row' }, el('button', { onclick: this.on.fresh }, 'Another city'), challenge || label !== 'Today’s city' ? el('button', { onclick: this.on.today }, 'Today’s city') : el('span')),
       el('p', { class: 'fine' }, `${label} · ${this.quarter(w)}${best ? ` · your best here ${money(best)}` : ''}`), this.settings(), this.keys()), this.bulletin(w))
+  }
+
+  /** The three things to know before the first run. */
+  private how(device: Device): (Node | string)[] {
+    const k = (t: string) => el('kbd', {}, t)
+    if (device === 'touch') return ['Drag on the left to steer. Boost, slide and brake are on the right.']
+    return device === 'pad' ? [k('RT'), ' go  ', k('LT'), ' brake  ', k('LB'), ' boost  ', k('RB'), ' slide'] : [k('W'), k('A'), k('S'), k('D'), ' drive  ', k('Shift'), ' boost  ', k('Space'), ' slide']
+  }
+
+  /** One thing to do better, from what happened in the run: the dearest mistake first. */
+  private advice(w: World): string {
+    const s = w.stats, left = w.load.reduce((sum, p) => sum + w.worth(p), 0), had = (kind: string) => w.troubles.some((t) => t.kind === kind)
+    if (!s.deliveries) return 'Drive into the yellow ring, then follow the arrows to the pink one.'
+    if (s.mostLoad < 2) return 'Carry two parcels at once: each drop then pays half as much again.'
+    if (left) return `Rs ${money(left)} was still on the roof. Turn for the last drop a little sooner.`
+    if (s.crashes > 4) return `${s.crashes} crashes. Each one costs fare and chain: ease off before the bend.`
+    if (s.chainsLost > 1) return `The chain ran out ${s.chainsLost} times. Picking up, near misses and catches keep it going a little longer.`
+    if (!s.catches && had('cricket')) return 'Go and catch a ball at the cricket: it pays 150 times your chain.'
+    if (!s.dances && had('baraat')) return 'Slow down beside the wedding: the dance fills boost and chain.'
+    return 'Slide into the ring as you drop off: that is Rs 30 more, times your chain.'
   }
 
   pause(w: World) {
@@ -61,7 +83,7 @@ export class Screens {
     const stat = (n: string | number, text: string) => el('div', {}, el('b', {}, String(n)), el('span', {}, text))
     const total = el('div', { class: 'total' }, `Rs ${money(score)}`)
     if (!this.store.now.calm && score) countUp(total, score)
-    this.show('results', el('div', { class: 'panel' }, el('h2', {}, before > 0 && score > before ? 'New best here' : beaten.length === 3 ? 'Ustad of Pahiyapur' : 'Meter up'), total, el('p', { class: 'lead' }, line),
+    this.show('results', el('div', { class: 'panel' }, el('h2', {}, before > 0 && score > before ? 'New best here' : beaten.length === 3 ? 'Ustad of Pahiyapur' : 'Meter up'), total, el('p', { class: 'lead' }, line), el('p', { class: 'next' }, el('b', {}, 'Next time: '), this.advice(w)),
       el('button', { class: 'go', 'data-first': '', onclick: this.on.restart }, 'Go again'), el('div', { class: 'row' }, el('button', { onclick: this.on.fresh }, 'Another city'), link, el('button', { onclick: this.on.title }, 'Title')),
       keys ? el('p', { class: 'fine' }, el('kbd', {}, 'Enter'), ' again, ', el('kbd', {}, 'N'), ' another city') : null as never),
     el('div', { class: 'panel side' }, el('ol', { class: 'table' }, ...table.map((r) => row(r.name, r.score, r.colour, r.me))),

@@ -14,8 +14,10 @@ export type GameEvent =
   | { type: 'pickup'; parcel: Parcel }
   | { type: 'full' }
   | { type: 'deliver'; parcel: Parcel; pay: number; chain: number; bonuses: Bonus[]; x: number; z: number }
+  /** The chain will not hold for much longer. */
+  | { type: 'chainLow'; chain: number }
   | { type: 'chainLost'; chain: number }
-  | { type: 'crash'; power: number; car: boolean; x: number; z: number }
+  | { type: 'crash'; power: number; car: boolean; /** What it took off the fares on board, 0 to 1. */ lost: number; x: number; z: number }
   /** A knock that costs nothing. */
   | { type: 'bump'; power: number; x: number; z: number }
   | { type: 'nearMiss'; pay: number; x: number; z: number }
@@ -26,6 +28,8 @@ export type GameEvent =
   | { type: 'stumps'; x: number; z: number }
   | { type: 'dance'; pay: number }
   | { type: 'trouble'; trouble: Trouble; on: boolean }
+  /** The last ten seconds, one by one. */
+  | { type: 'second'; left: number }
   | { type: 'overtime' }
   | { type: 'end' }
 
@@ -33,7 +37,7 @@ export interface Ball { at: number; lands: number; x0: number; z0: number; x1: n
 type Cricket = Extract<Trouble, { kind: 'cricket' }>
 type Baraat = Extract<Trouble, { kind: 'baraat' }>
 
-export interface Stats { deliveries: number; bestChain: number; nearMisses: number; catches: number; dances: number; greens: number; crashes: number; troublePay: number; metres: number; bestDrop: number }
+export interface Stats { deliveries: number; bestChain: number; nearMisses: number; catches: number; dances: number; greens: number; crashes: number; troublePay: number; metres: number; bestDrop: number; /** Most parcels on board at once. */ mostLoad: number; chainsLost: number }
 
 /** One run through the city. The same seed and the same controls always give the same run. */
 export class World {
@@ -49,7 +53,7 @@ export class World {
   readonly traffic: Traffic
   readonly jobs: Jobs
   readonly troubles: Trouble[]
-  readonly stats: Stats = { deliveries: 0, bestChain: 1, nearMisses: 0, catches: 0, dances: 0, greens: 0, crashes: 0, troublePay: 0, metres: 0, bestDrop: 0 }
+  readonly stats: Stats = { deliveries: 0, bestChain: 1, nearMisses: 0, catches: 0, dances: 0, greens: 0, crashes: 0, troublePay: 0, metres: 0, bestDrop: 0, mostLoad: 0, chainsLost: 0 }
   /** What happened in the last step. */
   events: GameEvent[] = []
   ball: Ball | null = null
@@ -65,6 +69,7 @@ export class World {
   private greens = 0
   private sliding = 0
   private fullSaid = 0
+  private lowSaid = false
   private crashed = 0
   private bumped = 0
   /** Seconds until the next ball, and wickets taken in this game. */
@@ -122,6 +127,9 @@ export class World {
     return { pay, bonuses }
   }
 
+  /** What the price tags say: the money for bringing this one home now, chain and all. An offer counts as one more on board. */
+  worth(p: Offer & { care?: number }) { return this.payFor(p, this.load.length + (this.load.some((q) => q.id === p.id) ? 0 : 1)).pay * this.chain }
+
   /** Streets to stay out of cost more; a rickshaw may still use them. */
   readonly toll: Toll = (e) => (this.game(e) ? 0.8 : this.shutByCrowd(e) ? 2.6 : e.crossing && this.gate(this.city.nodes[e.a].z) !== 'up' ? 3 : e.kind === 'lane' ? 1.08 : 1)
   routeTo(g: Goal): Route { return findRoute(this.city, this.player, this.goal(g), this.toll, Math.abs(this.player.speed) > 3 ? this.player.yaw : undefined) }
@@ -148,6 +156,8 @@ export class World {
   private hold(by: number) { if (this.chain > 1) this.meter = Math.min(1, this.meter + by) }
 
   private clock() {
+    const left = Math.ceil(T.runLength - this.time)
+    if (left > 0 && left <= 10 && left !== Math.ceil(T.runLength - this.time + STEP)) this.emit({ type: 'second', left })
     if (this.phase !== 'run' || this.time < T.runLength) return
     this.jobs.offers.length = 0
     if (!this.load.length) return this.end()
@@ -234,9 +244,10 @@ export class World {
     this.bumped = Math.max(0, this.bumped - STEP)
     if (p.blame > T.crash.from && this.crashed === 0) {
       this.crashed = T.crash.rest; this.bumped = 0.4; this.stats.crashes++
-      for (const q of this.load) q.care = Math.max(0, q.care - (p.blame - T.crash.from + 1) * T.crash.care)
+      let lost = 0
+      for (const q of this.load) { const care = Math.max(0, q.care - (p.blame - T.crash.from + 1) * T.crash.care); lost = Math.max(lost, (q.care - care) / 2); q.care = care }
       this.meter = Math.max(0, this.meter - T.crash.meter)
-      this.emit({ type: 'crash', power: p.blame, car, x: p.x, z: p.z })
+      this.emit({ type: 'crash', power: p.blame, car, lost, x: p.x, z: p.z })
     } else if (p.impact > 3 && this.bumped === 0) { this.bumped = 0.4; this.emit({ type: 'bump', power: p.impact, x: p.x, z: p.z }) }
   }
 
@@ -292,15 +303,17 @@ export class World {
       if (dist(p, this.city.places[o.from]) > T.ring) continue
       if (this.load.length >= T.room) { if (this.fullSaid === 0) this.emit({ type: 'full' }); this.fullSaid = 3; continue }
       const parcel = this.jobs.take(o)
-      this.load.push(parcel); this.hold(T.chain.pickup); this.crashed = Math.max(this.crashed, T.crash.grace); this.emit({ type: 'pickup', parcel })
+      this.load.push(parcel); this.stats.mostLoad = Math.max(this.stats.mostLoad, this.load.length); this.hold(T.chain.pickup); this.crashed = Math.max(this.crashed, T.crash.grace); this.emit({ type: 'pickup', parcel })
     }
   }
 
   private chainStep() {
     if (this.chain === 1) { this.meter = 0; return }
     this.meter -= STEP / (T.chain.seconds - T.chain.quicker * (this.chain - 1))
+    if (this.meter < 0.25 && !this.lowSaid && this.meter > 0) { this.lowSaid = true; this.emit({ type: 'chainLow', chain: this.chain }) }
+    if (this.meter > 0.35) this.lowSaid = false
     if (this.meter > 0) return
-    this.chain = 1 + Math.floor((this.chain - 1) / 2); this.meter = this.chain > 1 ? 0.6 : 0
+    this.stats.chainsLost++; this.chain = 1 + Math.floor((this.chain - 1) / 2); this.meter = this.chain > 1 ? 0.6 : 0
     this.emit({ type: 'chainLost', chain: this.chain })
   }
 

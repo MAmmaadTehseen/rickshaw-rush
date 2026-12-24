@@ -56,6 +56,8 @@ export class Game {
   private routeAge = 9
   private readonly slots = new Map<number, number>()
   private muted = false
+  /** Until when a second press of the same key starts the run again. */
+  private sure = 0
 
   constructor() {
     this.challenge = readChallenge()
@@ -92,7 +94,7 @@ export class Game {
   private title(seed: string) {
     this.phase = 'title'; this.input.driving = false; this.hud.visible = false
     this.enter(seed); this.demo = new Bot(SKILLS.regular, 'demo')
-    this.screens.title(this.world, this.challenge?.seed === seed ? 'A friend’s city' : seed === today() ? 'Today’s city' : `City “${seed}”`, this.challenge?.seed === seed ? this.challenge : null)
+    this.screens.title(this.world, this.challenge?.seed === seed ? 'A friend’s city' : seed === today() ? 'Today’s city' : `City “${seed}”`, this.challenge?.seed === seed ? this.challenge : null, this.input.device)
     this.rivals.start(seed)
   }
 
@@ -109,7 +111,10 @@ export class Game {
     this.wake()
     if (a === 'mute') { this.muted = !this.muted; this.settings(); return }
     if (a === 'pause') { if (this.phase === 'run' || this.phase === 'ready') { this.phase = 'paused'; this.input.driving = false; this.screens.pause(this.world) } else if (this.phase === 'paused') this.resume() }
-    if (a === 'restart' && this.phase !== 'title') this.start(this.world.seed)
+    if (a === 'restart' && this.phase !== 'title') {
+      // The key is next to the horn: one slip should not throw a run away.
+      if (this.phase === 'run' && performance.now() > this.sure) { this.sure = performance.now() + 2500; this.hud.announce('Start again?', 'Press the same key once more.', '#ff8fa3', 2.5) } else { this.sure = 0; this.start(this.world.seed) }
+    }
     if (a === 'confirm') { if (this.phase === 'title' || this.phase === 'done') this.start(this.world.seed); else if (this.phase === 'paused') this.resume() }
     if (a === 'fresh' && this.phase === 'done') { this.challenge = null; this.start(freshSeed()) }
     if (a === 'target' && this.phase === 'run') this.nextGoal()
@@ -146,7 +151,7 @@ export class Game {
     })
     this.sound.update(w, playing, playing && horn, dt)
     if (title || this.phase === 'done') return
-    const chips: LoadChip[] = w.load.map((p) => ({ colour: DROP[this.slot(p.id)], good: p.good, to: p.to === 'wedding' ? 'The wedding' : this.city.places[p.to].name, fare: p.fare, care: p.care, chosen: this.route.key === `drop${p.id}` }))
+    const chips: LoadChip[] = w.load.map((p) => ({ colour: DROP[this.slot(p.id)], good: p.good, to: p.to === 'wedding' ? 'The wedding' : this.city.places[p.to].name, fare: Math.round(w.worth(p)), care: p.care, chosen: this.route.key === `drop${p.id}` }))
     this.hud.update(w, dt, chips, rival)
     this.hud.tip(this.phase === 'ready' ? 'Get ready' : playing ? this.coach.update(w, horn, dt, this.input.device) : '')
     this.map.small(this.hud.map.getContext('2d')!, w, w.player.yaw, marks.map((m) => ({ at: m.at, colour: m.colour, big: m.drop })), this.route.points, this.route.colour, this.store.now.ghost ? ghost : null)
@@ -188,10 +193,11 @@ export class Game {
 
   private marks(): Mark[] {
     const w = this.world, out: Mark[] = []
-    for (const p of w.load) { const pay = w.payFor(p); out.push({ key: `drop${p.id}${Math.round(pay.pay)}`, at: w.goal(p.to), colour: DROP[this.slot(p.id)], line: `Rs ${money(pay.pay)}`, small: p.to === 'wedding' ? 'the wedding' : this.city.places[p.to].name, drop: true, strong: this.route.key === `drop${p.id}` }) }
+    for (const p of w.load) { const pay = Math.round(w.worth(p)); out.push({ key: `drop${p.id} ${pay}`, at: w.goal(p.to), colour: DROP[this.slot(p.id)], line: `Rs ${money(pay)}`, small: p.to === 'wedding' ? 'the wedding' : this.city.places[p.to].name, drop: true, strong: this.route.key === `drop${p.id}` }) }
     if (w.load.length < TUNING.room) for (const o of w.jobs.offers) {
       const colour = o.kind === 'plain' ? OFFER : o.kind === 'wedding' ? '#ff9ac0' : o.kind === 'express' ? '#ff8a5c' : o.kind === 'drinks' ? '#d8ff3a' : '#b9a8ff'
-      out.push({ key: `offer${o.id}`, at: this.city.places[o.from], colour, line: `Rs ${money(o.fare)}`, small: o.kind === 'plain' ? o.good : o.kind === 'express' ? 'express parcel' : o.good, drop: false, strong: this.route.key === `offer${o.id}` })
+      const pay = Math.round(w.worth(o))
+      out.push({ key: `offer${o.id} ${pay}`, at: this.city.places[o.from], colour, line: `Rs ${money(pay)}`, small: o.kind === 'plain' ? o.good : o.kind === 'express' ? 'express parcel' : o.good, drop: false, strong: this.route.key === `offer${o.id}` })
     }
     return out
   }
@@ -204,10 +210,15 @@ export class Game {
   }
 
   private tell(e: GameEvent) {
-    const w = this.world, p = w.player, here = (y = 3) => this.view.project(p.x, y, p.z), hud = this.hud
+    const w = this.world, p = w.player, hud = this.hud
+    // A drop and a pick-up at the same door: one line below the other.
+    const line = e.type === 'deliver' || e.type === 'pickup' ? w.events.filter((o) => o.type === 'deliver' || o.type === 'pickup').indexOf(e) : 0
+    const here = (y = 3) => { const at = this.view.project(p.x, y, p.z); return { ...at, y: at.y + line * 74 } }
     if (e.type === 'pickup') { this.routeAge = 9; this.chosen = null; hud.pop(here(), e.parcel.good, 'pick', `to ${e.parcel.to === 'wedding' ? 'the wedding' : this.city.places[e.parcel.to].name}`) }
     if (e.type === 'full') hud.pop(here(), 'Rack is full', 'bad', 'deliver something first')
     if (e.type === 'deliver') { this.routeAge = 9; hud.pop(here(4), `+${money(e.pay)}`, 'pay', [`×${e.chain}`, ...e.bonuses.map((b) => BONUS[b])].join(' · ')); byId('says').textContent = `Delivered for ${e.pay}` }
+    if (e.type === 'crash') hud.pop(here(), 'Crash!', 'bad', e.lost ? `parcels shaken: fare −${Math.max(1, Math.round(e.lost * 100))}%` : '')
+    if (e.type === 'chainLow') hud.pop(here(), `×${e.chain} is running out`, 'bad', w.load.length ? 'drop something off' : '')
     if (e.type === 'chainLost') hud.pop(here(), e.chain > 1 ? `Chain down to ×${e.chain}` : 'Chain lost', 'bad')
     if (e.type === 'nearMiss') hud.pop(here(2), `Close! +${e.pay}`, 'small')
     if (e.type === 'green' && e.streak > 1) hud.pop(here(2), `${e.streak} greens`, 'green')

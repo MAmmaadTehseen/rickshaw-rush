@@ -84,6 +84,8 @@ export class Sound {
     if (e.type === 'field') this.ping(784, 0.12, 0.15)
     if (e.type === 'stumps') { this.puff(900, 0.3, 0.08); this.sweep(420, 180, 0.12, 0.35) }
     if (e.type === 'dance') { [523, 659, 784, 1047, 1319].forEach((f, i) => this.ping(f, 0.15, 0.4, i * 0.09)); this.cheer(0.25) }
+    if (e.type === 'chainLow') { this.ping(370, 0.13, 0.12); this.ping(370, 0.13, 0.16, 0.16) }
+    if (e.type === 'second') this.ping(e.left > 3 ? 620 : 830, 0.1, 0.09)
     if (e.type === 'chainLost') this.sweep(420, 150, 0.14, 0.4)
     if (e.type === 'overtime') [440, 440, 440].forEach((f, i) => this.ping(f, 0.2, 0.15, i * 0.2))
     if (e.type === 'end') [784, 659, 523, 392].forEach((f, i) => this.ping(f, 0.16, 0.5, i * 0.14))

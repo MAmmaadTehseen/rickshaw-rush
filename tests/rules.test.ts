@@ -27,6 +27,26 @@ describe('the chain', () => {
     for (let i = 0; i < 10; i++) { drop(w, i % 4); expect(w.chain).toBe(Math.min(TUNING.chain.most, i + 2)) }
   })
 
+  it('is on the price tags: a drop pays what its tag said', () => {
+    const w = new World(city, 'tags')
+    for (let i = 0; i < 4; i++) drop(w, i % 4)
+    const p = city.places[5], q = parcel(5); w.load.push(q, { ...parcel(6), id: 901 })
+    const said = Math.round(w.worth(q)), more = { ...parcel(7), id: 902 }
+    expect(w.worth(more)).toBeGreaterThan(w.worth(q))
+    Object.assign(w.player, { x: p.x - p.nx * 3, z: p.z - p.nz * 3, vx: 0, vz: 0 }); w.step(idle())
+    expect(w.events.flatMap((e) => (e.type === 'deliver' ? [e.pay] : []))).toEqual([said])
+  })
+
+  it('warns once before it runs out, and the meter counts its last ten seconds', () => {
+    const w = new World(city, 'warn'), seen: string[] = []
+    drop(w, 0); w.jobs.offers.length = 0
+    for (let i = 0; i < 60 * 30; i++) { w.step(idle()); for (const e of w.events) if (e.type === 'chainLow' || e.type === 'chainLost') seen.push(e.type) }
+    expect(seen).toEqual(['chainLow', 'chainLost']); expect(w.stats.chainsLost).toBe(1)
+    const last: number[] = []; w.time = TUNING.runLength - 12
+    for (let i = 0; i < 60 * 13; i++) { w.step(idle()); for (const e of w.events) if (e.type === 'second') last.push(e.left) }
+    expect(last).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+  })
+
   it('falls to half, not to nothing, when it runs out', () => {
     const w = new World(city, 'fall')
     for (let i = 0; i < 5; i++) drop(w, i % 4)

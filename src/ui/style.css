@@ -110,6 +110,10 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; border-radius:
 .panel h2 { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--gold); margin-bottom: 10px; }
 .lead { margin: 10px 0 16px; font-size: 18px; line-height: 1.35; }
 .fine { font-size: 14px; color: var(--soft); }
+.how { margin: 10px 0 2px; white-space: pre-wrap; }
+.how kbd { margin-right: 3px; }
+.next { margin: -4px 0 16px; font-size: 15px; color: var(--soft); }
+.next b { color: var(--gold); }
 .board { display: grid; width: max-content; max-width: 100%; margin: -4px 0 0 -4px; line-height: 0.86; font-weight: 800; transform: rotate(-3deg); }
 .board .r1 { font-size: clamp(48px, 6vw, 68px); color: var(--gold); text-shadow: 3px 3px 0 var(--pink), 6px 6px 0 var(--ink); }
 .board .r2 { justify-self: end; font-size: clamp(66px, 8.4vw, 98px); color: var(--cream); text-shadow: 3px 3px 0 var(--teal), 6px 6px 0 var(--ink); margin-right: -8px; }

@@ -47,10 +47,10 @@ export class Hud {
     this.boost.style.transform = `scaleX(${w.player.boost})`; this.boostBar.classList.toggle('full', w.player.boost > 0.97)
     if (rival) { this.rival.hidden = false; const ahead = w.score - rival.score; say(this.rival, `${rival.name} ${money(rival.score)}`); this.rival.style.setProperty('--c', rival.colour); this.rival.classList.toggle('ahead', ahead >= 0) } else this.rival.hidden = true
 
-    const key = chips.map((c) => `${c.colour}${c.to}${c.chosen}${Math.round(c.care * 10)}`).join()
+    const key = chips.map((c) => `${c.colour}${c.to}${c.chosen}${c.fare}${Math.round(c.care * 10)}`).join()
     if (key !== this.loadKey) {
       this.loadKey = key
-      this.load.replaceChildren(...chips.map((c) => el('div', { class: `chip${c.chosen ? ' chosen' : ''}`, style: `--c:${c.colour}` }, el('b', {}, c.to), el('span', {}, `${c.good} · Rs ${c.fare}${c.care < 0.95 ? ` · ${Math.round(50 + c.care * 50)}%` : ''}`))),
+      this.load.replaceChildren(...chips.map((c) => el('div', { class: `chip${c.chosen ? ' chosen' : ''}`, style: `--c:${c.colour}` }, el('b', {}, c.to), el('span', {}, `Rs ${money(c.fare)}${c.care < 0.95 ? ` (${Math.round(50 + c.care * 50)}%)` : ''} · ${c.good}`))),
         ...Array.from({ length: Math.max(0, TUNING.room - chips.length) }, () => el('div', { class: 'chip empty' })))
     }
     const active = w.active, tkey = active.map((t) => t.kind + Math.ceil(t.until - w.time)).join()

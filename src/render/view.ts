@@ -93,6 +93,7 @@ export class View {
     const b = this.bits
     if (e.type === 'deliver') { b.throw(e.x, 1.5, e.z, { count: 34, colours: ['#f6a21b', '#e23a5f', '#12908a', '#fff0cf', '#7b5bd8'], speed: 6, rise: 9, size: 0.26, life: 1.3 }); }
     if (e.type === 'crash') { b.throw(e.x, 0.8, e.z, { count: 16, colours: ['#ffd257', '#fff0cf', '#8a8078'], speed: 7, rise: 5, size: 0.2, life: 0.6 }); this.chase.bump(e.power * 0.05) }
+    if (e.type === 'bump') b.throw(e.x, 0.6, e.z, { count: 4, colours: ['#ffd257', '#fff0cf'], speed: 5, rise: 3, size: 0.12, life: 0.4 })
     if (e.type === 'catch') b.throw(e.x, 1.6, e.z, { count: 26, colours: ['#d8ff3a', '#ffffff'], speed: 5, rise: 8, size: 0.2, life: 1 })
     if (e.type === 'nearMiss') b.throw(e.x, 1, e.z, { count: 5, colours: ['#ffffff', '#ffe9a0'], speed: 4, rise: 3, size: 0.12, life: 0.4 })
     if (e.type === 'hit') this.crowd.hit()

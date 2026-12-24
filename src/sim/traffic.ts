@@ -56,6 +56,9 @@ export function greenAt(n: Node, time: number): 'h' | 'v' | null {
   return t < GREEN ? 'v' : t < HALF ? null : t < HALF + GREEN ? 'h' : null
 }
 
+/** The player, as other drivers see one: where, and how fast which way. */
+export interface Mover extends Vec { vx: number; vz: number; speed: number }
+
 export class Traffic {
   readonly cars: Car[] = []
   /** Which car a junction without power has let in. */
@@ -82,11 +85,11 @@ export class Traffic {
     }
   }
 
-  step(rules: Rules, player: Vec & { speed: number }) {
+  step(rules: Rules, player: Mover) {
     for (const c of this.cars) this.drive(c, rules, player)
   }
 
-  private drive(c: Car, rules: Rules, player: Vec) {
+  private drive(c: Car, rules: Rules, player: Mover) {
     const city = this.city, e = city.edges[c.edge], f = forwardOf(c.yaw), l = leftOf(c.yaw)
     c.yields = Math.max(0, c.yields - STEP); c.squeeze = Math.max(0, c.squeeze - STEP); c.rest = Math.max(0, c.rest - STEP)
     let room = Infinity, others = false
@@ -100,13 +103,18 @@ export class Traffic {
         const gap = this.gapTo(c, f, l, o.x, o.z, o.spec.long, o.spec.wide)
         if (gap < room) { room = gap; others = true }
       }
-      const gap = this.gapTo(c, f, l, player.x, player.z, 1.4, 0.8)
-      if (gap < room) { room = gap; others = true }
     }
+    // The player is never pushed through, not even out of a jam: then they only creep.
+    const mine = this.gapTo(c, f, l, player.x, player.z, 1.4, 0.8)
+    if (c.squeeze === 0 && mine < room) { room = mine; others = true }
+    const watch = this.watch(c, f, l, player)
+    if (watch === 'brake') { room = 0; others = false }
+    if (watch === 'aside') c.yields = Math.max(c.yields, 0.5)
     const crowd = rules.crowd(c, c.yaw)
     if (crowd < room) { room = crowd - c.spec.long; others = false }
 
     let cruise = c.spec.cruise * (c.yields > 0 ? 0.6 : 1)
+    if (c.squeeze > 0 && mine < 4) cruise = 2
     if (c.turn) cruise = Math.min(cruise, 5.8)
     else {
       const endNode = city.nodes[c.dir > 0 ? e.b : e.a], end = e.length - endNode.r, left = end - c.s
@@ -133,6 +141,21 @@ export class Traffic {
     c.ovx += (-c.ox * 9 - c.ovx * 5) * STEP; c.ovz += (-c.oz * 9 - c.ovz * 5) * STEP
     c.ox += c.ovx * STEP; c.oz += c.ovz * STEP
     this.place(c, false)
+  }
+
+  /** What a driver who looks out does about the player: stops for one who is about to cross in front, keeps to the kerb for one who comes at him. */
+  private watch(c: Car, f: Vec, l: Vec, p: Mover): 'brake' | 'aside' | null {
+    const dx = p.x - c.x, dz = p.z - c.z, pace = Math.hypot(p.vx, p.vz)
+    if (pace < 4 || dx * dx + dz * dz > 32 * 32) return null
+    const along = (p.vx * f.x + p.vz * f.z) / pace, ahead = dx * f.x + dz * f.z, across = dx * l.x + dz * l.z
+    if (along < -0.7) return ahead > 0 && Math.abs(across) < 2.6 ? 'aside' : null
+    if (Math.abs(along) > 0.75) return null
+    // Already in the player's way: stopping there would be the worst thing to do.
+    const ux = p.vx / pace, uz = p.vz / pace, before = -(dx * ux + dz * uz), beside = Math.abs(dx * uz - dz * ux)
+    if (before < 0 || beside < 1.4 + c.spec.long) return null
+    // Where both will be when they are closest, if this one keeps going.
+    const mine = Math.max(c.speed, 4), rx = p.vx - f.x * mine, rz = p.vz - f.z * mine, t = -(dx * rx + dz * rz) / (rx * rx + rz * rz || 1)
+    return t > 0 && t < 1.9 && Math.hypot(dx + rx * t, dz + rz * t) < 2.2 + c.spec.long ? 'brake' : null
   }
 
   /** Free metres to something in a car's way, or Infinity when it is not in the way. */

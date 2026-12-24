@@ -11,12 +11,12 @@ export const TUNING = {
   /** How many parcels fit on the rickshaw. */
   room: 3,
   /** Metres from a shop at which things change hands. */
-  ring: 5.2,
+  ring: 6.2,
   wetGrip: 0.6,
   chain: { most: 8, /** Seconds a chain of 2 holds. */ seconds: 26, /** Seconds less for each step above. */ quicker: 1.5, pickup: 0.2 },
   pay: { dark: 2, rain: 1.5, /** For each further parcel on board. */ stack: 0.5, slide: 30 },
   nearMiss: { gap: 0.9, speed: 9, pay: 10, boost: 0.09, meter: 0.04 },
   catch: { pay: 100, meter: 0.4 },
   dance: { seconds: 1.4, pay: 150 },
-  crash: { /** m/s */ from: 6.5, care: 0.035, meter: 0.07 },
+  crash: { /** m/s, straight into something and by one's own doing */ from: 8, care: 0.035, meter: 0.07, /** Seconds in which more knocks belong to the same accident. */ rest: 2 },
 }

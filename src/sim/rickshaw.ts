@@ -18,6 +18,8 @@ const REVERSE = 6
 const WHEELBASE = 1.9
 const STEER_SLOW = 0.62
 const STEER_FAST = 0.13
+/** Sine of the angle up to which a knock is a scrape: about 35 degrees. */
+const SCRAPE = 0.57
 
 /** The most the front wheel turns at a speed: a lot when slow, little when fast. */
 export const steerLimit = (speed: number) => STEER_FAST + (STEER_SLOW - STEER_FAST) / (1 + (speed / 7.5) ** 2)
@@ -52,13 +54,15 @@ export class Rickshaw {
   hold = 1
   /** Hardest knock of this step, m/s into the thing that was hit. */
   impact = 0
+  /** The part of that knock that was the rickshaw's own doing: what it drove into head-on, not what drove into it or what it only scraped along. */
+  blame = 0
   private kick = 0
 
   constructor(public x: number, public z: number, public yaw: number) {}
 
   update(c: Controls, ground: Ground) {
     const dt = STEP, f = forwardOf(this.yaw), l = leftOf(this.yaw)
-    this.impact = 0
+    this.impact = this.blame = 0
     let ahead = this.vx * f.x + this.vz * f.z, side = this.vx * l.x + this.vz * l.z
     const fast = Math.abs(ahead), steer = clamp(c.steer, -1, 1), gas = clamp(c.gas, 0, 1), brake = clamp(c.brake, 0, 1)
 
@@ -123,12 +127,17 @@ export class Rickshaw {
     const into = this.vx * nx + this.vz * nz - their
     if (into >= 0) return
     this.impact = Math.max(this.impact, -into)
+    const own = -(this.vx * nx + this.vz * nz), pace = Math.hypot(this.vx, this.vz) || 1
+    if (own / pace > SCRAPE) this.blame = Math.max(this.blame, Math.min(-into, own))
     this.vx -= nx * into * (1 + spring); this.vz -= nz * into * (1 + spring)
     this.vx *= 0.985; this.vz *= 0.985
+    // Scraping along something costs little: part of what went into it comes out along it.
+    const tx = -nz, tz = nx, slip = this.vx * tx + this.vz * tz
+    if (own / pace <= SCRAPE && Math.abs(slip) > 1) { const more = Math.min(own * 0.3, 2) * Math.sign(slip); this.vx += tx * more; this.vz += tz * more }
     // The nose turns along the wall instead of digging in.
     if (end > 0) {
       const l = leftOf(this.yaw), f = forwardOf(this.yaw), away = l.x * nx + l.z * nz, headOn = -(f.x * nx + f.z * nz)
-      if (headOn > 0.1 && headOn < 0.94) this.yaw = wrap(this.yaw + Math.sign(away) * Math.min(0.09, -into * 0.016))
+      if (headOn > 0.1 && headOn < 0.94) this.yaw = wrap(this.yaw + Math.sign(away) * Math.min(0.13, -into * 0.024))
     }
   }
 

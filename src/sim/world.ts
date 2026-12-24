@@ -16,6 +16,8 @@ export type GameEvent =
   | { type: 'deliver'; parcel: Parcel; pay: number; chain: number; bonuses: Bonus[]; x: number; z: number }
   | { type: 'chainLost'; chain: number }
   | { type: 'crash'; power: number; car: boolean; x: number; z: number }
+  /** A knock that costs nothing. */
+  | { type: 'bump'; power: number; x: number; z: number }
   | { type: 'nearMiss'; pay: number; x: number; z: number }
   | { type: 'green'; streak: number }
   | { type: 'hit'; /** The ball leaves the bat. */ ball: Ball }
@@ -63,6 +65,7 @@ export class World {
   private sliding = 0
   private fullSaid = 0
   private crashed = 0
+  private bumped = 0
 
   constructor(readonly city: City, readonly seed: string) {
     const root = new Rng(seed)
@@ -117,7 +120,7 @@ export class World {
 
   /** Streets to stay out of cost more; a rickshaw may still use them. */
   readonly toll: Toll = (e) => (this.shutByCrowd(e) ? 2.6 : e.crossing && this.gate(this.city.nodes[e.a].z) !== 'up' ? 3 : e.kind === 'lane' ? 1.08 : 1)
-  routeTo(g: Goal): Route { return findRoute(this.city, this.player, this.goal(g), this.toll) }
+  routeTo(g: Goal): Route { return findRoute(this.city, this.player, this.goal(g), this.toll, Math.abs(this.player.speed) > 3 ? this.player.yaw : undefined) }
 
   step(c: Controls) {
     this.events = []
@@ -218,12 +221,13 @@ export class World {
     let car = false
     for (const o of this.traffic.cars) if (Math.abs(o.x - p.x) < 7 && Math.abs(o.z - p.z) < 7 && this.meet(o)) car = true
     this.crashed = Math.max(0, this.crashed - STEP)
-    if (p.impact > T.crash.from && this.crashed === 0) {
-      this.crashed = 0.6; this.stats.crashes++
-      for (const q of this.load) q.care = Math.max(0, q.care - (p.impact - T.crash.from + 1) * T.crash.care)
+    this.bumped = Math.max(0, this.bumped - STEP)
+    if (p.blame > T.crash.from && this.crashed === 0) {
+      this.crashed = T.crash.rest; this.bumped = 0.4; this.stats.crashes++
+      for (const q of this.load) q.care = Math.max(0, q.care - (p.blame - T.crash.from + 1) * T.crash.care)
       this.meter = Math.max(0, this.meter - T.crash.meter)
-      this.emit({ type: 'crash', power: p.impact, car, x: p.x, z: p.z })
-    }
+      this.emit({ type: 'crash', power: p.blame, car, x: p.x, z: p.z })
+    } else if (p.impact > 3 && this.bumped === 0) { this.bumped = 0.4; this.emit({ type: 'bump', power: p.impact, x: p.x, z: p.z }) }
   }
 
   /** The player and another vehicle: a knock, or a near miss. */

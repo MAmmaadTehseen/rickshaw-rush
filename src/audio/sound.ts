@@ -77,6 +77,7 @@ export class Sound {
     if (e.type === 'full') this.ping(190, 0.14, 0.2)
     if (e.type === 'deliver') { const up = 2 ** (Math.min(8, e.chain) / 12); [523, 659, 784, 1047].forEach((f, i) => this.ping(f * up, 0.17, 0.32, i * 0.065)); this.puff(6000, 0.12, 0.25, 0.05) }
     if (e.type === 'crash') { this.puff(260, 0.5 * clamp(e.power / 14, 0.35, 1), 0.28); this.puff(1800, 0.2, 0.16) }
+    if (e.type === 'bump') this.puff(420, 0.18, 0.12)
     if (e.type === 'nearMiss') this.sweep(500, 1500, 0.07, 0.14)
     if (e.type === 'green') { this.ping(880, 0.07, 0.1); this.ping(880 * 2 ** (Math.min(7, e.streak) / 12), 0.07, 0.14, 0.05) }
     if (e.type === 'hit') this.puff(1100, 0.22, 0.05)

@@ -108,8 +108,8 @@ class Beacon {
   }
   hide() { this.root.visible = false }
 }
-const PILLAR = new THREE.CylinderGeometry(4.6, 4.6, 9, 28, 1, true).translate(0, 4.5, 0)
-const RING = new THREE.RingGeometry(4.3, 5, 40).rotateX(-Math.PI / 2)
+const PILLAR = new THREE.CylinderGeometry(5.6, 5.6, 9, 28, 1, true).translate(0, 4.5, 0)
+const RING = new THREE.RingGeometry(5.3, 6, 44).rotateX(-Math.PI / 2)
 
 export interface Mark { key: string; at: Vec; colour: string; line: string; small: string; drop: boolean; strong: boolean }
 

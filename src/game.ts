@@ -7,6 +7,7 @@ import { Bot, SKILLS } from './sim/bot'
 import { City } from './sim/city'
 import type { Goal } from './sim/jobs'
 import type { Pose, Vec } from './sim/math'
+import { asDriven } from './sim/nav'
 import { STEP } from './sim/rickshaw'
 import { describe as describeTrouble } from './sim/troubles'
 import { TUNING } from './sim/tuning'
@@ -172,9 +173,8 @@ export class Game {
     const w = this.world, all = this.goals(); if (!all.some((g) => g.key === this.chosen)) this.chosen = null
     const drops = all.filter((g) => g.key.startsWith('drop')), list = this.chosen ? all.filter((g) => g.key === this.chosen) : drops.length ? drops : all
     let best: typeof this.route = { key: '', goal: null, points: [], colour: OFFER }, least = Infinity
-    for (const g of list) { const r = w.routeTo(g.goal), l = r.length * (g.key === this.route.key ? 0.8 : 1); if (l < least) { least = l; best = { ...g, points: r.points } } }
-    // The arrows end at the kerb and not inside the shop.
-    if (best.points.length > 1 && best.goal !== 'wedding') { const [a, b] = best.points.slice(-2); best.points[best.points.length - 1] = { x: a.x + (b.x - a.x) * 0.45, z: a.z + (b.z - a.z) * 0.45 } }
+    for (const g of list) { const r = w.routeTo(g.goal), l = r.cost * (g.key === this.route.key ? 0.8 : 1); if (l < least) { least = l; best = { ...g, points: r.points } } }
+    if (best.points.length > 1) best.points = asDriven(best.points, best.goal === 'wedding' ? 1 : undefined)
     this.route = best
   }
 

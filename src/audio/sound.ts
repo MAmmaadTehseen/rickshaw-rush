@@ -8,6 +8,10 @@ import { Music } from './music'
 export class Sound {
   private ctx: AudioContext | null = null
   private master!: GainNode
+  /** What goes on all the time: engine, tyres, weather, radio. It makes room for a moment when something happens. */
+  private bed!: GainNode
+  /** What happens: pick-ups, drops, knocks. */
+  private hits!: GainNode
   private tune!: GainNode
   private muffle!: BiquadFilterNode
   private street!: GainNode
@@ -28,13 +32,14 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return }
     const c = (this.ctx = new AudioContext()), squash = c.createDynamicsCompressor()
     this.master = c.createGain(); this.master.connect(squash).connect(c.destination)
+    this.bed = c.createGain(); this.bed.connect(this.master); this.hits = c.createGain(); this.hits.gain.value = 2; this.hits.connect(this.master)
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
     this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 9000
-    this.tune = c.createGain(); this.muffle.connect(this.tune).connect(this.master); this.street = c.createGain(); this.street.gain.value = 0.8; this.street.connect(this.master)
+    this.tune = c.createGain(); this.muffle.connect(this.tune).connect(this.bed); this.street = c.createGain(); this.street.gain.value = 0.8; this.street.connect(this.bed)
     // A small two-stroke: a buzz that is chopped by a slower pulse.
     const osc = c.createOscillator(), sub = c.createOscillator(), pop = c.createOscillator(), chop = c.createGain(), depth = c.createGain(), tone = c.createBiquadFilter(), gain = c.createGain()
     osc.type = 'sawtooth'; sub.type = 'square'; pop.type = 'square'; chop.gain.value = 0.55; depth.gain.value = 0.45; pop.connect(depth).connect(chop.gain); tone.type = 'lowpass'; tone.Q.value = 3; gain.gain.value = 0
-    osc.connect(chop); sub.connect(chop); chop.connect(tone).connect(gain).connect(this.master); for (const o of [osc, sub, pop]) o.start()
+    osc.connect(chop); sub.connect(chop); chop.connect(tone).connect(gain).connect(this.bed); for (const o of [osc, sub, pop]) o.start()
     this.engine = { osc, sub, pop, gain, tone }
     this.tyres = this.steady('bandpass', 1900, 5); this.rain = this.steady('highpass', 2600, 0.4); this.rails = this.steady('lowpass', 170, 1); this.wind = this.steady('bandpass', 620, 0.7)
     this.horn = c.createGain(); this.horn.gain.value = 0; this.horn.connect(this.master)
@@ -55,7 +60,7 @@ export class Sound {
     if (!c) return
     const t = c.currentTime, p = w.player, v = Math.abs(p.speed), set = (a: AudioParam, to: number, k = 0.06) => a.setTargetAtTime(to, t, k)
     const f = 38 + v * 4.6 + (p.boosting ? 32 : 0)
-    set(this.engine.osc.frequency, f * 2); set(this.engine.sub.frequency, f); set(this.engine.pop.frequency, f / 2); set(this.engine.tone.frequency, 320 + v * 48 + (p.boosting ? 900 : 0)); set(this.engine.gain.gain, on ? 0.075 + v * 0.0016 : 0)
+    set(this.engine.osc.frequency, f * 2); set(this.engine.sub.frequency, f); set(this.engine.pop.frequency, f / 2); set(this.engine.tone.frequency, 320 + v * 48 + (p.boosting ? 900 : 0)); set(this.engine.gain.gain, on ? 0.046 + v * 0.0012 : 0)
     set(this.tyres.gain, on && v > 4 && (p.slide || Math.abs(p.side) > 2.4) ? 0.2 * (w.raining ? 0.4 : 1) : 0, 0.04)
     set(this.rain.gain, on && w.raining ? 0.06 : 0, 0.6); set(this.horn.gain, on && horn ? 0.12 : 0, 0.012); set(this.wind.gain, on ? clamp((v - 14) / 12, 0, 1) * 0.1 : 0, 0.2)
 
@@ -72,6 +77,8 @@ export class Sound {
 
   react(e: GameEvent) {
     if (!this.ctx) return
+    if (e.type === 'deliver' || e.type === 'catch' || e.type === 'dance') this.duck(0.35, 0.45)
+    if (e.type === 'crash' || e.type === 'chainLow' || e.type === 'chainLost' || e.type === 'pickup') this.duck(0.6, 0.2)
     if (e.type === 'pickup') { this.ping(660, 0.16, 0.12); this.ping(990, 0.16, 0.2, 0.07) }
     if (e.type === 'full') this.ping(190, 0.14, 0.2)
     if (e.type === 'deliver') { const up = 2 ** (Math.min(8, e.chain) / 12); [523, 659, 784, 1047].forEach((f, i) => this.ping(f * up, 0.17, 0.32, i * 0.065)); this.puff(6000, 0.12, 0.25, 0.05) }
@@ -96,10 +103,12 @@ export class Sound {
       else if (e.on) { this.ping(587, 0.1, 0.2); this.ping(740, 0.1, 0.3, 0.12) }
     }
   }
+  /** Turns the bed down for a moment, and lets it come back. */
+  private duck(to: number, hold: number) { const t = this.ctx!.currentTime, g = this.bed.gain; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.02); g.setTargetAtTime(1, t + hold, 0.25) }
   tick(last: boolean) { if (this.ctx) this.ping(last ? 1047 : 523, 0.16, last ? 0.4 : 0.14) }
 
-  private steady(type: BiquadFilterType, f: number, q: number) { const c = this.ctx!, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.master); s.start(); return g }
-  private fade(loud: number, len: number, t: number) { const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(this.master); return g }
+  private steady(type: BiquadFilterType, f: number, q: number) { const c = this.ctx!, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.bed); s.start(); return g }
+  private fade(loud: number, len: number, t: number) { const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(this.hits); return g }
   private ping(f: number, loud: number, len: number, wait = 0) { const t = this.ctx!.currentTime + wait, g = this.fade(loud, len, t); for (const [k, a] of [[1, 1], [2.76, 0.25]]) { const o = this.ctx!.createOscillator(), v = this.ctx!.createGain(); o.type = 'triangle'; o.frequency.value = f * k; v.gain.value = a; o.connect(v).connect(g); o.start(t); o.stop(t + len) } }
   private puff(f: number, loud: number, len: number, wait = 0) { const c = this.ctx!, t = c.currentTime + wait, s = c.createBufferSource(), b = c.createBiquadFilter(); s.buffer = this.noise; b.type = f < 400 ? 'lowpass' : 'bandpass'; b.frequency.value = f; s.connect(b).connect(this.fade(loud, len, t)); s.start(t, Math.random()); s.stop(t + len) }
   private sweep(a: number, b: number, loud: number, len: number) { const c = this.ctx!, t = c.currentTime, o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len); o.connect(this.fade(loud, len, t)); o.start(t); o.stop(t + len) }

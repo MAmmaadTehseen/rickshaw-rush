@@ -4,7 +4,7 @@ import { type Vec, clamp, wrap } from '../sim/math'
 import { Rng } from '../sim/rng'
 import { BARAAT, PITCH, type Trouble, baraatAt } from '../sim/troubles'
 import type { World } from '../sim/world'
-import { paint } from './look'
+import { paint, paintMany, paintTinted } from './look'
 import { Mesher } from './mesher'
 import { groomModel, lampGeometry, personGeometry } from './models'
 
@@ -18,7 +18,7 @@ class Figures {
   private n = 0
 
   constructor(scene: THREE.Object3D, armsUp: boolean, private readonly room: number) {
-    this.parts = personGeometry(armsUp).map((g) => { const o = new THREE.InstancedMesh(g, paint, room); o.castShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); return o })
+    this.parts = personGeometry(armsUp).map((g, i) => { const o = new THREE.InstancedMesh(g, i ? paintMany : paintTinted, room); o.castShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); return o })
     for (let i = 0; i < room; i++) this.parts[0].setColorAt(i, tint.set('#fff'))
   }
   begin() { this.n = 0 }
@@ -48,6 +48,8 @@ export class Crowd {
   private readonly groom = groomModel()
   private readonly stumps: THREE.Mesh
   private readonly bat: THREE.Mesh
+  /** Chalk on the road, so that a game can be seen from the last corner. */
+  private readonly chalk: THREE.Mesh
   private kids: Kid[] = []
   private game: Trouble | null = null
   private swing = 0
@@ -61,10 +63,13 @@ export class Crowd {
       if (!band && Math.abs(along) < 2.4 && Math.abs(across) < 1.5) continue
       this.guests.push({ along, across, cloth: band ? '#c2264e' : rng.pick(PARTY), dances: !band && along > 1 ? rng.chance(0.75) : !band && rng.chance(0.25), tall: rng.range(0.85, 1.1), phase: rng.range(0, 6), dx: 0, dz: 0 })
     }
-    this.lamps = new THREE.InstancedMesh(lampGeometry(), paint, 12); this.lamps.frustumCulled = false
+    this.lamps = new THREE.InstancedMesh(lampGeometry(), paintMany, 12); this.lamps.frustumCulled = false
     const s = new Mesher(); for (const x of [-0.16, 0, 0.16]) s.block(x, 0.42, 0, 0.07, 0.84, 0.07, '#f2dfb0'); s.block(0, 0.05, 0, 0.6, 0.12, 0.3, '#b0623f'); this.stumps = new THREE.Mesh(s.build(), paint)
     const b = new Mesher(); b.block(0, 0.45, 0, 0.14, 0.7, 0.06, '#e4c08a'); b.block(0, 0.95, 0, 0.05, 0.35, 0.05, '#2b2b33'); this.bat = new THREE.Mesh(b.build(), paint)
-    scene.add(this.lamps, this.groom, this.stumps, this.bat)
+    const c = new Mesher(), line = (x0: number, z0: number, x1: number, z1: number, colour: string, y: number) => c.quad([[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], colour)
+    line(-1.5, -PITCH - 1.4, 1.5, PITCH + 1.4, '#b98d5c', 0.055); for (const s of [-1, 1]) { line(-2, s * PITCH - s * 1.2 - 0.09, 2, s * PITCH - s * 1.2 + 0.09, '#fff6e0', 0.065); line(s * 5.6 - 0.12, -PITCH - 6, s * 5.6 + 0.12, PITCH + 12, '#c8f13a', 0.06) }
+    this.chalk = new THREE.Mesh(c.build(), paint); this.chalk.receiveShadow = true
+    scene.add(this.lamps, this.groom, this.stumps, this.bat, this.chalk)
   }
 
   reset() { this.game = null; this.kids = [] }
@@ -75,7 +80,7 @@ export class Crowd {
     this.calm.begin(); this.merry.begin()
     this.walk(w, x, z, dt, time)
     const wedding = w.active.find((t) => t.kind === 'baraat'), cricket = w.active.find((t) => t.kind === 'cricket')
-    this.lamps.visible = this.groom.visible = !!wedding; this.stumps.visible = this.bat.visible = !!cricket
+    this.lamps.visible = this.groom.visible = !!wedding; this.stumps.visible = this.bat.visible = this.chalk.visible = !!cricket
     if (wedding?.kind === 'baraat') this.wedding(w, wedding, x, z, dt, time)
     if (cricket?.kind === 'cricket') this.cricket(w, cricket, x, z, dt, time)
     this.calm.end(); this.merry.end()
@@ -139,6 +144,7 @@ export class Crowd {
     })
     this.swing = Math.max(0, this.swing - dt * 2.6)
     const s = along(-PITCH, 0), kid = this.kids[0]
+    this.chalk.position.set(m.x, 0, m.z); this.chalk.rotation.y = face
     this.stumps.position.set(s.x, 0, s.z); this.stumps.rotation.set(w.stumpsDown.has(t) ? -1.4 : 0, face, 0, 'YXZ')
     this.bat.position.set(kid.x, 0.55, kid.z); this.bat.rotation.set(-0.5 - Math.sin(this.swing * Math.PI) * 1.9, face, 0.5, 'YXZ')
   }

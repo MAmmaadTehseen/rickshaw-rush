@@ -12,20 +12,28 @@ const LESSONS: Lesson[] = [
   { id: 'chain', when: (w) => w.chain > 1, done: (w) => w.stats.deliveries > 1, say: all('Deliver again before the bar under your score runs out') },
   { id: 'slide', when: (w) => w.stats.deliveries > 1 && w.player.speed > 9, done: (w) => w.player.slideTime > 0.5, say: { keys: 'Hold [Space] in a bend to slide. Sliding fills the boost', pad: 'Hold [RB] in a bend to slide. Sliding fills the boost', touch: 'Hold Slide in a bend. Sliding fills the boost' } },
   { id: 'boost', when: (w) => w.stats.deliveries > 1 && w.player.boost > 0.5, done: (w) => w.player.boosting, say: { keys: '[Shift] to boost', pad: '[LB] to boost', touch: 'Tap and hold Boost' } },
+  { id: 'switch', when: (w) => w.load.length > 1, done: () => false, say: { keys: '[Q] changes which goal the arrows lead to', pad: '[Y] changes which goal the arrows lead to', touch: 'A full rack pays more for every drop' } },
   { id: 'horn', when: (w) => w.stats.deliveries > 2, done: () => false, say: { keys: '[E] blows the horn: cars ahead keep to the side', pad: 'Press the left stick to blow the horn: cars ahead keep to the side', touch: 'The horn makes cars ahead keep to the side' } },
 ]
 
+/** Seconds that one of the later hints stays up. Those that only inform are done with after that; the others come back in the next run. */
+const LONG = 8
+const INFORMS = ['switch', 'horn']
+
 export class Coach {
-  private horned = 0
+  private readonly shown = new Map<string, number>()
   constructor(private readonly learnt: string[], private readonly save: () => void) {}
+  /** A new run: hints that were passed over may be shown again. */
+  begin() { this.shown.clear() }
+
   update(w: World, horn: boolean, dt: number, device: Device): string {
     for (const l of LESSONS) {
       if (this.learnt.includes(l.id)) continue
-      if (l.id === 'horn' && l.when(w)) this.horned += dt
-      if (l.done(w) || (l.id === 'horn' && (horn || this.horned > 6))) { this.learnt.push(l.id); this.save(); continue }
-      if (l.when(w)) return l.say[device]
+      const time = this.shown.get(l.id) ?? 0, first = l.id === 'drive' || l.id === 'pickup' || l.id === 'deliver'
+      if (l.done(w) || (l.id === 'horn' && horn) || (INFORMS.includes(l.id) && time > LONG)) { this.learnt.push(l.id); this.save(); continue }
+      if (l.when(w) && (first || time < LONG)) { this.shown.set(l.id, time + dt); return l.say[device] }
       // The first lessons are in order; the later ones wait for their moment.
-      if (l.id === 'drive' || l.id === 'pickup') return ''
+      if (first) return ''
     }
     return ''
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { type City, RAIL, ROAD_HALF, ZS } from '../sim/city'
 import type { Vec } from '../sim/math'
 import type { World } from '../sim/world'
-import { paint } from './look'
+import { paint, paintMany } from './look'
 import { Mesher } from './mesher'
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3(), tint = new THREE.Color(), up = new THREE.Vector3(0, 1, 0)
@@ -101,7 +101,7 @@ class Beacon {
     this.root.visible = true; this.root.position.set(p.x, 0, p.z)
     const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z), k = Math.max(3.4, d * 0.1)
     this.tag.scale.set(k, k * 0.47, 1); this.tag.position.y = 5 + k * 0.2 + Math.sin(time * 3) * 0.15
-    this.pillar.scale.set(1, strong ? 1.5 : 0.8, 1); this.light.opacity = strong ? 0.62 : 0.36
+    this.pillar.scale.set(1, strong ? 1.5 : 0.8, 1); this.light.opacity = (strong ? 0.62 : 0.36) * THREE.MathUtils.clamp((d - 14) / 22, 0.12, 1)
     const s = 1 + Math.sin(time * 5) * 0.04; this.ring.scale.set(s, 1, s)
   }
   hide() { this.root.visible = false }
@@ -171,7 +171,7 @@ export class Signals {
       this.heads.setMatrixAt(i, m4.compose(at.set(p.head.x, 3.7, p.head.z), q.identity(), size.setScalar(1))); this.heads.setColorAt(i, tint.set(RED))
     })
     const arm = new Mesher(); for (let i = 0; i < 7; i++) arm.block(0, 0, 0.5 + i, 0.16, 0.2, 1, i % 2 ? '#fff0cf' : '#d8433f', i % 2 ? 0 : 2)
-    this.arms = new THREE.InstancedMesh(arm.build(), paint, RAIL.rows.length * 4); this.bells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial(), RAIL.rows.length * 4)
+    this.arms = new THREE.InstancedMesh(arm.build(), paintMany, RAIL.rows.length * 4); this.bells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial(), RAIL.rows.length * 4)
     for (const o of [this.bars, this.heads, this.arms, this.bells]) { o.frustumCulled = false; scene.add(o) }
     for (let i = 0; i < this.bells.count; i++) this.bells.setColorAt(i, tint.set(OFF))
   }

@@ -72,10 +72,11 @@ export class Game {
     addEventListener('resize', () => this.view.resize())
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'run') this.act('pause') })
     // The first touch or key lets the sound in.
-    for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => { const first = !this.woken; this.sound.wake(); this.woken = true; if (first) this.sound.begin(this.world.seed) })
+    for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => this.wake())
     requestAnimationFrame((t) => this.frame(t))
   }
   private woken = false
+  private wake() { this.sound.wake(); if (!this.woken) { this.woken = true; this.sound.begin(this.world.seed) } }
 
   private settings() { const n = this.store.now; this.view.chase.calm = n.calm; document.documentElement.classList.toggle('calm', n.calm); this.sound.level(this.muted ? 0 : n.volume, n.music); this.store.save() }
 
@@ -89,13 +90,14 @@ export class Game {
   private start(seed: string) {
     this.phase = 'ready'; this.count = 1.5; this.spare = 0; this.demo = null; this.chosen = null; this.routeAge = 9; this.slots.clear(); this.input.driving = true
     this.world = new World(this.city, seed); this.track = new Recorder(); this.view.reset(this.world); this.rivals.start(seed)
-    this.screens.hide(); this.hud.reset(); this.hud.visible = true
+    this.screens.hide(); this.coach.begin(); this.hud.reset(); this.hud.visible = true
     ;(document.activeElement as HTMLElement | null)?.blur(); this.sound.begin(seed)
   }
 
   private resume() { this.phase = 'run'; this.input.driving = true; this.screens.hide(); this.last = performance.now() }
 
   private act(a: Action) {
+    this.wake()
     if (a === 'mute') { this.muted = !this.muted; this.settings(); return }
     if (a === 'pause') { if (this.phase === 'run' || this.phase === 'ready') { this.phase = 'paused'; this.input.driving = false; this.screens.pause(this.world) } else if (this.phase === 'paused') this.resume() }
     if (a === 'restart' && this.phase !== 'title') this.start(this.world.seed)

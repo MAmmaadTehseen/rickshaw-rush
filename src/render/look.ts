@@ -71,6 +71,9 @@ export function lit<M extends THREE.Material>(m: M): M {
 
 /** The one material that nearly everything is made of. */
 export const paint = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
+/** The same for things drawn many at a time, with and without a colour of their own. Sharing one material between these would make three.js look up its shader again for every object. */
+export const paintTinted = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
+export const paintMany = lit(new THREE.MeshLambertMaterial({ vertexColors: true }))
 
 /** Colours of the hour, from golden afternoon to blue dusk. */
 const HOURS = [

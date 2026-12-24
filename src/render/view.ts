@@ -9,7 +9,7 @@ import { Chase } from './camera'
 import { drawCity } from './cityMesh'
 import { Crowd } from './crowd'
 import { Beacons, Bits, type Mark, Rain, Signals, Skids, Trail } from './effects'
-import { Sky, light, paint } from './look'
+import { Sky, light, paint, paintMany, paintTinted } from './look'
 import { RickshawModel, carGeometry, trainModel } from './models'
 
 const CAR_COLOURS = ['#e9e4d8', '#c9423f', '#3d6fae', '#e0a02f', '#4d8f78', '#7a7f8c', '#b7643f', '#8b5aa0', '#2f3a4c', '#d98fa8']
@@ -54,7 +54,7 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap
     const s = this.scene; this.sky = new Sky(s); this.chase = new Chase(this.camera, city)
     const drawn = drawCity(city); s.add(drawn.group, this.me.root, this.train)
-    for (const kind of Object.keys(CARS) as CarKind[]) { const o = new THREE.InstancedMesh(carGeometry(kind), paint, TUNING.cars); o.castShadow = true; o.frustumCulled = false; o.setColorAt(0, tint.set('#fff')); this.fleets.set(kind, o); s.add(o) }
+    for (const kind of Object.keys(CARS) as CarKind[]) { const o = new THREE.InstancedMesh(carGeometry(kind), paintTinted, TUNING.cars); o.castShadow = true; o.frustumCulled = false; o.setColorAt(0, tint.set('#fff')); this.fleets.set(kind, o); s.add(o) }
     this.ghost = new THREE.Mesh(carGeometry('rickshaw'), new THREE.MeshBasicMaterial({ color: '#8fe8ff', transparent: true, opacity: 0.34, depthWrite: false })); s.add(this.ghost)
     this.crowd = new Crowd(s, city); this.bits = new Bits(s); this.skids = new Skids(s); this.rain = new Rain(s); this.beacons = new Beacons(s); this.trail = new Trail(s); this.signals = new Signals(s, city)
     this.pools = this.drawPools(drawn.poles); s.add(this.pools)
@@ -171,7 +171,7 @@ export class View {
     this.slow = clamp(this.slow + (dt > 0.0205 ? 1 : -0.35), 0, 90)
     if (this.slow < 90) return
     this.slow = 0
-    if (this.ratio > 0.75) { this.ratio = Math.max(0.7, this.ratio - 0.2); this.resize() } else if (this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; paint.needsUpdate = true }
+    if (this.ratio > 0.75) { this.ratio = Math.max(0.7, this.ratio - 0.2); this.resize() } else if (this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; for (const m of [paint, paintMany, paintTinted]) m.needsUpdate = true }
   }
 
   /** Where a point of the city is on the screen, in pixels. */

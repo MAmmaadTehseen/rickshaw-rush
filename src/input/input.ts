@@ -23,6 +23,8 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (this.driving && /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault()
+      // Somebody still holding the slide when the results come up has not pressed the button there.
+      if (e.repeat && !this.driving && e.code === 'Space') { e.preventDefault(); return }
       this.device = 'keys'; this.keys.add(e.code)
       // Enter on a button is that button's own.
       if (e.repeat || !KEYS[e.code] || (e.code.endsWith('Enter') && e.target instanceof HTMLElement && e.target.closest('button, a, input'))) return

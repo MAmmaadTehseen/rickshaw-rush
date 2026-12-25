@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Rickshaw Rush: three minutes in Pahiyapur</title>
+    <meta name="description" content="A three-minute arcade delivery run through a small city where something is always going on." />
+    <meta name="theme-color" content="#241a30" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312908a'/%3E%3Cpath d='M6 21V11a2 2 0 0 1 2-2h11l6 7v5z' fill='%23f6a21b'/%3E%3Ccircle cx='11' cy='23' r='3.5' fill='%23241a30'/%3E%3Ccircle cx='22' cy='23' r='3.5' fill='%23241a30'/%3E%3C/svg%3E" />
+    <script type="module" crossorigin src="./assets/index-C3KWqCVZ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C0FSPioa.css">
+  </head>
+  <body>
+    <canvas id="city" aria-label="The city, seen from above and behind the rickshaw"></canvas>
+    <div id="touch" hidden>
+      <div id="steer"></div>
+      <div id="knob" hidden><i></i></div>
+      <button id="t-horn" class="tb" aria-label="Horn">Horn</button>
+      <button id="t-brake" class="tb" aria-label="Brake">Brake</button>
+      <button id="t-boost" class="tb" aria-label="Boost">Boost</button>
+      <button id="t-drift" class="tb big" aria-label="Slide">Slide</button>
+    </div>
+    <div id="hud" hidden></div>
+    <div id="pops" aria-hidden="true"></div>
+    <main id="screen"></main>
+    <div id="says" class="sr" role="status" aria-live="polite"></div>
+    <noscript>This game needs JavaScript.</noscript>
+  </body>
+</html>

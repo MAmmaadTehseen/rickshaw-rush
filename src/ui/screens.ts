@@ -1,3 +1,4 @@
+import type { Challenge } from '../dare'
 import type { City } from '../sim/city'
 import { DAYS } from '../sim/plan'
 import { describe as describeTrouble } from '../sim/troubles'
@@ -8,7 +9,6 @@ import type { Store } from '../store'
 import { clock, el, money } from './dom'
 import { type CityMap, TROUBLE_COLOUR } from './map'
 
-export interface Challenge { seed: string; beat: number }
 export interface Actions { play(): void; fresh(): void; today(): void; restart(): void; resume(): void; title(): void; changed(): void }
 
 /** A picture of the sign over the title: the game's own lettering, painted like a shop board. */

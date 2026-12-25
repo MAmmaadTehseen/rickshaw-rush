@@ -2,6 +2,7 @@ import { Sound } from './audio/sound'
 import { Input, type Action } from './input/input'
 import { View } from './render/view'
 import type { Mark } from './render/effects'
+import { type Challenge, dareQuery, readDare } from './dare'
 import { RIVALS, Recorder, Rivals, trackAt } from './rivals'
 import { Bot, SKILLS } from './sim/bot'
 import { City } from './sim/city'
@@ -17,7 +18,7 @@ import { Coach } from './ui/coach'
 import { money } from './ui/dom'
 import { Hud, type LoadChip } from './ui/hud'
 import { CityMap, TROUBLE_COLOUR } from './ui/map'
-import { type Challenge, Screens } from './ui/screens'
+import { Screens } from './ui/screens'
 
 /** What each parcel on board is marked with: beacon, box on the roof, dot on the map and tag. */
 const DROP = ['#ff5d8f', '#4de0c8', '#b7f03c']
@@ -60,7 +61,7 @@ export class Game {
   private sure = 0
 
   constructor() {
-    this.challenge = readChallenge()
+    this.challenge = readDare(location.search)
     const seed = this.challenge?.seed ?? today()
     this.city = new City(seed); this.map = new CityMap(this.city)
     this.view = new View(byId('city') as HTMLCanvasElement, this.city)
@@ -241,17 +242,11 @@ export class Game {
   }
 
   private async share() {
-    const url = `${location.origin}${location.pathname}?city=${encodeURIComponent(this.world.seed)}&beat=${this.world.score}`
+    const url = `${location.origin}${location.pathname}${dareQuery(this.world.seed, this.world.score)}`
     history.replaceState(null, '', url)
     try { await navigator.clipboard.writeText(url); return true } catch { return false }
   }
 
   /** For tools that play or photograph the game; not used by the game itself. */
   get debug() { return { world: this.world, view: this.view, phase: this.phase, start: (seed: string) => this.start(seed), drive: (skill: keyof typeof SKILLS | null) => { this.demo = skill ? new Bot(SKILLS[skill], this.world.seed) : null } } }
-}
-
-/** A link of the kind ?city=abc&beat=1200 */
-function readChallenge(): Challenge | null {
-  const q = new URLSearchParams(location.search), seed = q.get('city')?.slice(0, 24), beat = Number(q.get('beat'))
-  return seed && /^[\w-]+$/.test(seed) ? { seed, beat: Number.isFinite(beat) && beat > 0 ? Math.floor(beat) : 0 } : null
 }

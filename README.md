@@ -132,7 +132,7 @@ The camera was mostly not to blame. In three runs in the browser, the 22 cars th
 
 ### What a first run did not explain
 
-No person has played the game yet. In its place, a script sent key presses to the page, knew only the arrows and the cars ahead, and reacted late, as hands do. Claude Code then looked at screenshots of whole runs, from the title page to the results. Changed after that:
+So far I am the only person who has played the game. To see it as a new player would, a script sent key presses to the page, knew only the arrows and the cars ahead, and reacted late, as hands do. Claude Code then looked at screenshots of whole runs, from the title page to the results. Changed after that:
 
 - The title page did not say what to do. It now says it, and names the keys.
 - A tag said Rs 130 and the drop paid Rs 260, because the chain was not on it. Tags now show what will be paid.

@@ -75,14 +75,14 @@ tests/        rules, determinism, troubles, city plan
 - **Few draw calls.** The city is built once into merged meshes; cars, people and signals are instanced. Street light, power cuts and the headlight are worked out in one shared shader instead of with many lights.
 - **Gives up sharpness before smoothness.** If frames come late for a while, the resolution drops, and then shadows go. Both come back when there is time to spare.
 
-The final build, measured in Chrome on a laptop with Intel Iris Xe graphics, at full quality, for one minute with a bot driving. Other heavy work was running, so the load average is given:
+The final build, measured in Chrome on a laptop with Intel Iris Xe graphics, at full quality, for one minute with a bot driving. The laptop was very busy with other work, so the load average is given:
 
 | Window | Median frame | 95th percentile | Frames later than 20 ms | Draw calls | Load average |
 | --- | --- | --- | --- | --- | --- |
-| 1366×768 | 16.7 ms (60 a second) | 33.4 ms | 16.8% of 2,944 | 66 | 24 to 29 |
-| 1920×1080 | 16.7 ms (60 a second) | 33.3 ms | 5.9% of 3,312 | 66 | 29 to 21 |
+| 1366×768 | 17.4 ms | 30.9 ms | 29.9% of 3,162 | 68 | 52 to 57 |
+| 1920×1080 | 21.2 ms | 39.1 ms | 56.8% of 2,600 | 71 | 57 to 59 |
 
-The larger window was not the faster one: the laptop had less else to do in that minute. It has not been measured on an idle machine. The game is a download of about 258 kB, compressed.
+In a shorter check with less going on (30 seconds at 1366×768, load average about 6, the build before the last change to the sound), the median was 16.7 ms, the 95th percentile 18.8 ms, and 2.5% of 1,794 frames were late. It has not been measured on an idle machine. The game is a download of about 283 kB, compressed.
 
 ## How AI was used
 

@@ -4,7 +4,7 @@ Three-minute delivery runs by auto-rickshaw through Pahiyapur, an invented South
 
 ![A wedding procession crossing a junction in a blue quarter of the city, seen from behind the rickshaw](docs/run.jpg)
 
-Pick parcels up, drop them off, and keep the chain alive: every delivery in a chain pays one times more, up to eight times. The city gets in the way, and that is where the money is.
+Pick parcels up, drop them off, and keep the chain alive: every delivery in a chain pays one times more, up to eight times. The price tag on a shop shows what the drop would pay right now, chain and all. The city gets in the way, and that is where the money is.
 
 | Trouble | What it does | What you can do with it |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ npm run dev        # http://localhost:5104
 | Boost | Shift | LB | Boost |
 | Horn (cars keep to the side) | E | Press left stick | Horn |
 | Next goal | Q | Y | |
-| Start again | R | Back | In the pause menu |
+| Start again (press twice) | R | Back | In the pause menu |
 | Pause, sound off | P, M | Start | Pause button |
 
 Sound and music volume, less motion and the rival on the road are settings on the title and pause pages.
@@ -127,6 +127,20 @@ The city plan changed in between, so these are not the same streets. What was un
 - a car that drove into the player cost the player money
 
 The camera was mostly not to blame. In three runs in the browser, the 22 cars that were hit had been in sight for 0.7 to 6.3 seconds before, 2.3 in the middle.
+
+### What a first run did not explain
+
+No person has played the game yet. In its place, a script sent key presses to the page, knew only the arrows and the cars ahead, and reacted late, as hands do. Claude Code then looked at screenshots of whole runs, from the title page to the results. Changed after that:
+
+- The title page did not say what to do. It now says it, and names the keys.
+- A tag said Rs 130 and the drop paid Rs 260, because the chain was not on it. Tags now show what will be paid.
+- The tag of the goal was often cut off at the top of the picture. It stays in sight now.
+- A crash cost money and did not say so. The chain ran out without a warning. Both are written next to the rickshaw now, and the last ten seconds can be heard.
+- Nobody was told that a second parcel makes every drop pay more. There is a hint for it, and the results page names one thing to do better next time.
+- Holding the slide key when the time ran out pressed "Go again" and skipped the results. One slip onto R, next to the horn, threw the run away. Both are fixed.
+- In a recording of the game's sound, a drop was no louder than the engine. The engine is quieter now, and engine and music step back for a moment when something is earned.
+
+These changes do not touch the rules: the 40-seed table above came out the same before and after.
 
 ## What was reused
 

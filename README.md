@@ -1,5 +1,7 @@
 # Rickshaw Rush
 
+**Play it:** https://mammaadtehseen.github.io/rickshaw-rush/
+
 Three-minute delivery runs by auto-rickshaw through Pahiyapur, an invented South Asian city where something is always going on.
 
 ![A wedding procession crossing a junction in a blue quarter of the city, seen from behind the rickshaw](docs/run.jpg)
@@ -151,3 +153,7 @@ Driving physics and controls are adapted from my own earlier project. These file
 - `src/render/camera.ts`: looking into a slide, the shake, and the smoothing
 
 Everything else was written for this game. Libraries and the font are in [CREDITS.md](CREDITS.md).
+
+## Licence
+
+[MIT](LICENSE).
